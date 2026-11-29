@@ -44,7 +44,7 @@ export interface Ticket {
   type: 'FRAUD' | 'TECHNICIAN' | 'BANK' | 'COMPLAINT';
   status: 'OPEN' | 'DONE';
   created_ts: number;
-  data: { amt?: string; payer?: string; vpa?: string; proof?: string; device?: string } & Partial<Evidence>;
+  data: { amt?: string; payer?: string; vpa?: string; proof?: string; device?: string; batch?: string } & Partial<Evidence>;
 }
 
 export interface Care {
@@ -57,6 +57,7 @@ export interface State {
   now: number;
   care: Care;
   box_seen: number | null;
+  bank_log: { rrn: string; amt: string; state: string; batch: string | null; days: number; code: string; since: number; checked: number }[];
   merchant: { name: string; vpa: string; device: string };
   lang: 'hi' | 'mr';
   box_online: boolean;

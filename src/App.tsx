@@ -5,7 +5,7 @@ import { Counter, type CustomerPhone } from './Counter';
 import { Drishti } from './Drishti';
 import { Ops } from './Ops';
 import { Phone } from './Phone';
-import { Scanner } from './Scanner';
+import { Scanner, type Sample } from './Scanner';
 import { post } from './lib/api';
 import { silence, unlockAudio } from './lib/audio';
 import { useDrishti, useSpokenCare, useSpokenVerdicts, type LangChoice } from './lib/useDrishti';
@@ -50,7 +50,7 @@ function Dashboard() {
   const [pairing, setPairing] = useState(false);
   const [choice, setChoice] = useState<LangChoice>('auto');
   const [voiceOn, setVoiceOn] = useState(true);
-  const [scanning, setScanning] = useState(false);
+  const [scanning, setScanning] = useState<false | 'camera' | Sample>(false);
   const [customer, setCustomer] = useState<CustomerPhone | null>(null);
   const { state, offline, locked, notice, act } = useDrishti(choice);
   const box = useSoundbox(speaker === 'here', state?.lang ?? 'hi');
@@ -121,7 +121,7 @@ function Dashboard() {
           })}
           onBank={(success) => act(() => post('/api/sim/bank', { success }))}
         />
-        <Drishti state={state} act={act} onScan={() => setScanning(true)} />
+        <Drishti state={state} act={act} onScan={(sample) => setScanning(sample ?? 'camera')} />
         <Ops state={state} act={act} />
       </main>
 
@@ -129,7 +129,7 @@ function Dashboard() {
         Demo with a simulated UPI ledger, bank and Soundbox. Commands are Ed25519-signed; the box holds only the public key.
       </footer>
 
-      {scanning && <Scanner act={act} onClose={closeScanner} />}
+      {scanning && <Scanner act={act} onClose={closeScanner} sample={scanning === 'camera' ? undefined : scanning} />}
       {pairing && (
         <PhonePairing
           onClose={(available) => {

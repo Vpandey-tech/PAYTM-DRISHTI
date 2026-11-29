@@ -8,6 +8,7 @@ import json
 import random
 import threading
 import time
+from datetime import datetime
 from functools import wraps
 from typing import Any, Callable
 
@@ -125,7 +126,8 @@ class Engine:
         if self._one("SELECT 1 FROM tickets WHERE type=? AND ref=? AND status='OPEN'", kind, ref):
             return
         self.conn.execute("INSERT INTO tickets VALUES (?,?,?,'OPEN',?,?)",
-                          (store.new_id("tkt"), kind, ref, json.dumps(data, ensure_ascii=False), self.now()))
+                          (store.new_id("tkt"), kind, ref, json.dumps({**data, "case": case_id}, ensure_ascii=False),
+                           self.now()))
         self._step(case_id, "ESCALATED", ticket=kind.lower())
 
     def _close_tickets(self, kind: str, ref: str) -> None:
@@ -172,7 +174,7 @@ class Engine:
         rrn = f"{random.randrange(10**7, 10**8)}{(7741 + (count - 1) * 1151) % 10000:04d}"
         self._add_payment(rrn, amount_paise, PAYERS[(count - 1) % len(PAYERS)], status, self.now())
         if status == "SETTLED":
-            self._deliver(rrn, visible=False)  # the normal push; Drishti steps in only if it goes unconfirmed
+            self._deliver(rrn, visible=True)  # shown at once, so the screen always reflects every payment
         else:
             self._watch_bank(rrn)
         return {"recorded": True, "rrn": rrn}
@@ -260,6 +262,7 @@ class Engine:
         for case in self.conn.execute(
                 "SELECT * FROM cases WHERE kind='bank' AND state IN ('WATCHING','OVERDUE')").fetchall():
             self._tick_bank(case)
+        self._batch_stuck_payments()
         for case in self.conn.execute(
                 "SELECT * FROM cases WHERE command_id IS NOT NULL "
                 "AND state IN ('SENT','REPAIRING','RESENT','ESCALATED')").fetchall():
@@ -316,12 +319,18 @@ class Engine:
         elif state == "RESENT" and (now >= case["deadline"] or refused):
             self._escalate(case, data)
         elif state == "ESCALATED" and chime and data.get("was_gone") and not data.get("retried"):
-            # A box that was unreachable has returned: one more attempt while the payment is still fresh.
-            fresh_payment = now - self._payment(case["ref"])["settled_ts"] <= config.FRESH_WINDOW
-            if fresh_payment and self._box_age() <= config.BOX_ALIVE:
+            if self._box_age() <= config.BOX_ALIVE:
+                # Power is back. A fresh payment is announced now; an older one is reported, never announced as new.
                 data["retried"] = True
                 self._step(case["id"], "BOX_BACK")
-                self._resend(case, data, "RESENT")
+                if now - self._payment(case["ref"])["settled_ts"] <= config.FRESH_WINDOW:
+                    self._resend(case, data, "RESENT")
+                else:
+                    self._update(case["id"], state="DONE", code="BOX_BACK_LATE", verdict="INFO", data=data, visible=1)
+                    self._close_tickets("TECHNICIAN", config.DEVICE_ID)
+            elif not data.get("tech") and now - data.get("off_since", now) >= config.OFFLINE_GRACE:
+                self._step(case["id"], "STILL_OFF", secs=int(config.OFFLINE_GRACE))
+                self._call_technician(case, data, f"box off for over {int(config.OFFLINE_GRACE)}s")
 
     def _resend(self, case, data: dict[str, Any], step: str) -> None:
         chime = case["kind"] == "delivery"
@@ -340,10 +349,33 @@ class Engine:
         chime = case["kind"] == "delivery"
         data["was_gone"] = self._box_age() > config.BOX_ALIVE
         self._supersede(case["command_id"])
+        if chime and data["was_gone"]:
+            # Off, not broken: the money is safe, the announcement waits for power, and the shopkeeper checks
+            # the plug first. A technician is called only if it stays off.
+            data["off_since"] = self._device()["box_seen"] or self.now()  # a box never seen counts from now
+            self._update(case["id"], state="ESCALATED", code="BOX_OFF", verdict="GIVE", data=data, visible=1)
+            self._step(case["id"], "POWER_CHECK", secs=int(config.OFFLINE_GRACE))
+            care.outcome(self.conn, "SOUNDBOX", case["id"], "box was off; announcement held until it is back")
+            return
+        self._call_technician(case, data, "box did not respond to a reset")
+
+    def _call_technician(self, case, data: dict[str, Any], why: str) -> None:
+        chime = case["kind"] == "delivery"
+        data["tech"] = True
         self._update(case["id"], state="ESCALATED", code="BOX_DEAD" if chime else "SIREN_FAILED",
                      verdict="HUMAN" if chime else "HOLD", data=data, visible=1)
-        self._ticket("TECHNICIAN", config.DEVICE_ID, case["id"], device=config.DEVICE_ID, amt=data.get("amt"))
-        care.outcome(self.conn, "SOUNDBOX", case["id"], "box did not come back; technician ticket opened")
+        seen = self._device()["box_seen"]
+        sent = self._one("SELECT 1 FROM tickets WHERE type='TECHNICIAN' AND ref=? AND status='DONE' AND created_ts>?",
+                         config.DEVICE_ID, seen)
+        if sent:  # a technician is already on the way for this outage: do not send another
+            self._step(case["id"], "TECH_ALREADY")
+            self._update(case["id"], code="TECH_SENT", visible=1)
+            return
+        waiting = self._one("SELECT COUNT(*) AS c FROM cases WHERE kind='delivery' AND state='ESCALATED'")["c"]
+        self._ticket("TECHNICIAN", config.DEVICE_ID, case["id"], device=config.DEVICE_ID, amt=data.get("amt"),
+                     proof=f"{why}; last heartbeat {fmt_time(seen) if seen else 'never'}; "
+                           f"{waiting} announcement(s) waiting")
+        care.outcome(self.conn, "SOUNDBOX", case["id"], f"{why}; technician ticket opened")
 
     def _tick_bank(self, case) -> None:
         now, rrn = self.now(), case["ref"]
@@ -352,7 +384,12 @@ class Engine:
             won = self.conn.execute(
                 "UPDATE payments SET status='SETTLED', settled_ts=? WHERE rrn=? AND status='DEEMED_APPROVED'",
                 (now, rrn)).rowcount
-            if won:
+            if won and json.loads(case["data"]).get("batch"):
+                care.outcome(self.conn, "BANK", rrn, "cleared after the bank report")
+                self._step(case["id"], "BATCH_CLEARED")
+                self._update(case["id"], state="DONE", code="BANK_CLEARED", verdict="GIVE", visible=0)
+                self._note_batch(json.loads(case["data"])["batch"], rrn, "cleared")
+            elif won:
                 care.outcome(self.conn, "BANK", rrn, f"cleared after {(now - case['created_ts']) / 60:.1f} min")
                 self._step(case["id"], "BANK_OK")
                 self._update(case["id"], state="DONE", code="BANK_CLEARED", verdict="GIVE")
@@ -361,6 +398,8 @@ class Engine:
         elif bank == "FAILED":
             won = self.conn.execute(
                 "UPDATE payments SET status='FAILED' WHERE rrn=? AND status='DEEMED_APPROVED'", (rrn,)).rowcount
+            if won and json.loads(case["data"]).get("batch"):
+                self._note_batch(json.loads(case["data"])["batch"], rrn, "failed")
             if won:
                 self._bank_incident(case, "failed")
                 care.outcome(self.conn, "BANK", rrn, "failed after waiting at the bank")
@@ -372,6 +411,57 @@ class Engine:
             self._bank_incident(case, "late")
             self._update(case["id"], state="OVERDUE", code="BANK_OVERDUE", verdict="HUMAN")
             self._ticket("BANK", rrn, case["id"], **json.loads(case["data"]))
+        elif case["state"] == "OVERDUE":
+            # One status check a day, written to the log, until the bank answers.
+            data = json.loads(case["data"])
+            days = data.get("days", 0)
+            if now >= case["deadline"] + (days + 1) * config.BANK_DAY:
+                data["days"] = days + 1
+                self._step(case["id"], "BANK_DAY", day=data["days"])
+                advise = data["days"] >= config.BANK_REPORT_DAYS and not data.get("advised") and not data.get("batch")
+                if advise:
+                    data["advised"] = True
+                    self._step(case["id"], "BANK_ADVICE")
+                    self.conn.execute("UPDATE tickets SET data=? WHERE type='BANK' AND ref=? AND status='OPEN'",
+                                      (json.dumps({**data, "proof": f"pending {data['days']} days; shop told to "
+                                                   "contact its bank"}, ensure_ascii=False), rrn))
+                self._update(case["id"], data=data, visible=1 if advise else case["visible"],
+                             **({"code": "BANK_STUCK"} if advise else {}))
+
+    def _note_batch(self, batch: str, rrn: str, result: str) -> None:
+        row = self._one("SELECT * FROM tickets WHERE type='BANK' AND ref=? ORDER BY created_ts DESC LIMIT 1", f"batch:{batch}")
+        if row:
+            data = json.loads(row["data"])
+            for item in data.get("payments", []):
+                if item["last4"] == rrn[-4:]:
+                    item["result"] = result
+            self.conn.execute("UPDATE tickets SET data=? WHERE id=?", (json.dumps(data, ensure_ascii=False), row["id"]))
+
+    def _batch_stuck_payments(self) -> None:
+        """Three or more payments late at the bank: one report for all of them, then quiet."""
+        late = [c for c in self.conn.execute("SELECT * FROM cases WHERE kind='bank' AND state='OVERDUE' "
+                                             "ORDER BY created_ts").fetchall()
+                if not json.loads(c["data"]).get("batch")]
+        if len(late) < config.BANK_BATCH:
+            return
+        now = self.now()
+        batch = f"BR{random.randrange(100000, 999999)}"
+        items = [{**json.loads(c["data"]), "last4": c["ref"][-4:], "since": fmt_time(c["created_ts"])} for c in late]
+        total = rupees(sum(self._payment(c["ref"])["amount_paise"] for c in late))
+        listing = ", ".join(f"{i['amt']} …{i['last4']}" for i in items)
+        summary = self._new_case("bank_batch", batch, "DONE", "HUMAN", "BANK_BATCH",
+                                 {"count": len(items), "total": total, "batch": batch})
+        self._step(summary, "BATCH_SENT", count=len(items), list=listing)
+        self.conn.execute("INSERT INTO tickets VALUES (?,?,?,'OPEN',?,?)", (
+            store.new_id("tkt"), "BANK", f"batch:{batch}", json.dumps({
+                "case": summary, "batch": batch, "amt": total, "count": len(items),
+                "proof": f"bank report: {listing}", "payments": items}, ensure_ascii=False), now))
+        for c in late:
+            data = {**json.loads(c["data"]), "batch": batch}
+            self._step(c["id"], "BATCHED", batch=batch)
+            self._update(c["id"], data=data, visible=0)
+            self._close_tickets("BANK", c["ref"])  # merged into the one report
+        store.audit(self.conn, now, "BANK_BATCH", batch=batch, count=len(items))
 
     def _bank_incident(self, case, kind: str) -> None:
         pay = self._payment(case["ref"])
@@ -416,8 +506,12 @@ class Engine:
                                 self.now() - config.ASK_MEMORY)
             if pending:
                 data = json.loads(pending["data"])
-                # A listed ending, or digits read out one by one, answers the open question.
-                if digits in {o["last4"] for o in data["options"]} or len(text.split()) > 1:
+                # Right after "which one?", four digits are the answer, even if no payment has them.
+                # ("1200 rupaye aaye" names money, so it stays a new payment question.)
+                recent_amount = any(c.amount_paise and self._one(
+                    "SELECT 1 FROM payments WHERE amount_paise=? AND created_ts>=?", c.amount_paise,
+                    self.now() - config.FRESH_WINDOW) for c in claims)
+                if digits in {o["last4"] for o in data["options"]} or not (language.mentions_money(text) or recent_amount):
                     claims = [rules.Claim(data["amount_paise"], digits)]
         broken = language.speaker_is_broken(text)
         return [self._answer(claim, text, broken) for claim in claims]
@@ -448,6 +542,11 @@ class Engine:
                 return self._speaker_ticket(pay["rrn"])
             acked = self._one("SELECT acked_ts FROM commands WHERE rrn=? AND status='ACKED'", pay["rrn"])
             data = {**self._facts(pay), "time": fmt_time(acked["acked_ts"]), "can_report": True, "suggest_scan": True}
+            if claim.last4:
+                # The shopkeeper picked a payment by its digits: it is real, but it was announced earlier.
+                data.update(at=datetime.fromtimestamp(pay["settled_ts"]).strftime("%H:%M"), last4=claim.last4)
+                return self._say("ALREADY_AT", "CHECK", data, text,
+                                 f"…{claim.last4} is {data['amt']} at {data['at']}, already announced")
             return self._say(code, "CHECK", data, text, f"{data['amt']} already announced; no newer payment")
         if code == "WHICH_ONE":
             options = [{"last4": p["rrn"][-4:], "payer": mask(p["payer_vpa"]), "time": fmt_time(p["created_ts"])}
@@ -465,6 +564,12 @@ class Engine:
         if code == "FAILED":
             return self._say(code, "HOLD", data, text, "payment FAILED")
         data["suggest_scan"] = code in ("NOT_FOUND", "STALE", "WRONG_ACCOUNT")
+        if code == "DIGITS_MISMATCH" and claim.last4:
+            data.update(last4=claim.last4, digits=" ".join(claim.last4))
+        if code in ("NOT_FOUND", "WRONG_ACCOUNT") and claim.amount_paise:
+            # A customer says they paid, but nothing reached this shop. One person asking twice counts once.
+            care.record(self.conn, self.now(), "QR", f"claim:{claim.amount_paise}:{int(self.now() // 300)}",
+                        kind="missing", amt=claimed, paise=claim.amount_paise)
         result = {"NOT_FOUND": "no matching payment", "STALE": "only an old payment matches",
                   "DIGITS_MISMATCH": "digits match no payment", "AMOUNT_MISMATCH": "amount differs from ledger",
                   "OTHER_SHOP": "belongs to another shop", "WRONG_ACCOUNT": "paid to another account"}[code]
@@ -502,7 +607,16 @@ class Engine:
         case_id = self._new_case("qr", scan_id, "CONFIRM", "HOLD", "QR_MISMATCH",
                                  {"vpa": vpa.lower(), "scan_id": scan_id, "can_confirm": True})
         self._step(case_id, "QR_READ", vpa=vpa.lower(), mine=mine)
+        # Reported at once for Paytm to verify; the siren still needs the shopkeeper's word.
+        self._ticket("FRAUD", vpa.lower(), case_id, vpa=vpa.lower(), name=name,
+                     proof="standee scan by the shopkeeper (to verify)")
+        care.record_qr(self.conn, self.now(), scan_id, kind="scan", vpa=vpa.lower())
         return case_id
+
+    @atomic
+    def case_data(self, case_id: str) -> dict[str, Any]:
+        row = self._one("SELECT data FROM cases WHERE id=?", case_id)
+        return json.loads(row["data"]) if row else {}
 
     @atomic
     def confirm_fake_qr(self, scan_id: str) -> str:
@@ -527,7 +641,7 @@ class Engine:
                      data={"vpa": scan["vpa"], "scan_id": scan_id})
         self._track(case["id"], command, config.ACK_TIMEOUT)
         self._ticket("FRAUD", scan["vpa"], case["id"], vpa=scan["vpa"], name=scan["name"], proof="standee scan")
-        care.record(self.conn, now, "QR", scan_id, kind="fake_qr", vpa=scan["vpa"])
+        care.qr_confirmed(self.conn, scan_id)
         self._step(case["id"], "PUSHED")
         return case["id"]
 
@@ -542,6 +656,8 @@ class Engine:
             case_id = self._say("WRONG_ACCOUNT", "HOLD", {"vpa": vpa, "suggest_scan": True}, label,
                                 "receipt shows a different account")
             self._ticket("FRAUD", vpa, case_id, vpa=vpa, proof="customer receipt (unverified)")
+            care.record_qr(self.conn, self.now(), f"receipt:{case_id}", kind="wrong_account", vpa=vpa,
+                           amt=rupees(amount) if amount else None, paise=amount or 0)
             return case_id
         return self._answer(rules.Claim(amount, None, utr), label, False)
 
@@ -555,6 +671,17 @@ class Engine:
         store.audit(self.conn, self.now(), "TICKET", ticket_id=ticket_id, action="done")
         if ticket["type"] == "COMPLAINT":
             care.paytm_fixed(self.conn, self.now(), ticket["ref"])
+            return
+        # The shopkeeper's screen shows what the Paytm team just did.
+        case = self._one("SELECT * FROM cases WHERE id=?", json.loads(ticket["data"]).get("case"))
+        if case is None:
+            return
+        self._step(case["id"], {"TECHNICIAN": "TECH_SENT", "BANK": "TEAM_BANK", "FRAUD": "TEAM_FRAUD"}[ticket["type"]])
+        technician_coming = ticket["type"] == "TECHNICIAN" and (case["state"] != "DONE" or case["code"] == "SPEAKER_REPORTED")
+        if technician_coming:
+            self._update(case["id"], code="TECH_SENT", visible=1)
+        else:
+            self._update(case["id"], visible=1)
 
     @atomic
     def care_answer(self, complaint_id: str, send: bool) -> None:
@@ -587,6 +714,12 @@ class Engine:
             "now": self.now(),
             "care": care.view(self.conn, self.now(), lang),
             "box_seen": round(self._box_age(), 1) if device["box_seen"] else None,
+            "bank_log": [{"rrn": r["ref"][-4:], "amt": json.loads(r["data"]).get("amt"), "state": r["state"],
+                          "batch": json.loads(r["data"]).get("batch"),
+                          "days": json.loads(r["data"]).get("days", 0), "code": r["code"],
+                          "since": r["created_ts"], "checked": r["updated_ts"]}
+                         for r in self.conn.execute("SELECT * FROM cases WHERE kind='bank' ORDER BY created_ts DESC "
+                                                    "LIMIT 5")],
             "merchant": {"name": config.MERCHANT_NAME, "vpa": config.BOUND_VPA, "device": config.DEVICE_ID},
             "lang": lang,
             "box_online": device["sim_mode"] != "off" and self._box_age() <= config.BOX_ALIVE,

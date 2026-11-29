@@ -150,7 +150,9 @@ def test_healthy_box_needs_no_intervention(engine, clock):
     engine.customer_pays(45000, "success")
     run(engine, box, clock, 8)
     assert [p["amount_paise"] for p in box.played] == [45000]
-    assert engine.state()["cases"] == [] and engine.state()["stats"]["announced"] == 1
+    shown = engine.state()["cases"]
+    assert [c["code"] for c in shown] == ["ANNOUNCED"] and engine.state()["stats"]["announced"] == 1
+    assert "RESET" not in [s["code"] for s in shown[0]["steps"]]  # shown on screen, but no repair was needed
 
 
 def test_stuck_box_is_repaired_without_being_asked(engine, clock):
@@ -169,7 +171,7 @@ def test_stuck_box_is_repaired_without_being_asked(engine, clock):
 def test_dead_box_goes_to_a_human_and_recovers_once(engine, clock):
     box = Box(engine, "off")
     engine.customer_pays(45000, "success")
-    run(engine, box, clock, 14)
+    run(engine, box, clock, 14 + config.OFFLINE_GRACE)
     c = top(engine)
     assert c["code"] == "BOX_DEAD" and c["verdict"] == "HUMAN" and tickets(engine, "TECHNICIAN")
     box.set("ok")
@@ -185,7 +187,7 @@ def test_box_returning_after_15_minutes_stays_silent(engine, clock):
     clock.t += config.FRESH_WINDOW
     box.set("ok")
     run(engine, box, clock, 10)
-    assert box.played == [] and top(engine)["code"] == "BOX_DEAD"
+    assert box.played == [] and top(engine)["code"] == "BOX_BACK_LATE"  # reported, never announced as new
 
 
 def test_a_failed_retry_does_not_loop(engine, clock):
@@ -319,7 +321,7 @@ def test_many_silent_payments_make_one_technician_visit(engine, clock):
     box = Box(engine, "off")
     for _ in range(3):
         engine.customer_pays(45000, "success")
-    run(engine, box, clock, 16)
+    run(engine, box, clock, 16 + config.OFFLINE_GRACE)
     assert len(tickets(engine, "TECHNICIAN")) == 1
     box.set("ok")
     run(engine, box, clock, 6)
@@ -385,7 +387,7 @@ def test_watcher_survives_restart(tmp_path, clock):
 def test_closing_a_ticket_announces_nothing(engine, clock):
     box = Box(engine, "off")
     engine.customer_pays(45000, "success")
-    run(engine, box, clock, 14)
+    run(engine, box, clock, 14 + config.OFFLINE_GRACE)
     ticket = tickets(engine, "TECHNICIAN")[0]["id"]
     engine.resolve_ticket(ticket)
     with pytest.raises(Conflict):
@@ -593,7 +595,8 @@ def test_voice_can_confirm_only_a_waiting_scan(engine, clock):
     assert engine.ask("alarm bajao") == [] and not engine.state()["cases"]  # nothing waiting: no alarm, no question
     engine.scan_qr("stranger9981@ybl", None)
     engine.ask("haan")
-    assert not tickets(engine, "FRAUD")
+    sirens = "SELECT COUNT(*) FROM commands WHERE kind='SIREN'"
+    assert engine.conn.execute(sirens).fetchone()[0] == 0  # reported to Paytm at once, but no siren on a bare "haan"
     engine.ask("हाँ, अलार्म बजाओ")
     assert tickets(engine, "FRAUD") and engine.conn.execute("SELECT COUNT(*) FROM commands WHERE kind='SIREN'").fetchone()[0] == 1
 

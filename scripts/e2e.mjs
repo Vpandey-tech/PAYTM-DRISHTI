@@ -16,7 +16,7 @@ fs.mkdirSync(shots, { recursive: true });
 
 const server = spawn(process.platform === 'win32' ? 'py' : 'python3', ['-m', 'backend'], {
   env: {
-    ...process.env, DRISHTI_PORT: String(port), DRISHTI_DATA_DIR: data, DRISHTI_BANK_TIMEOUT: '90',
+    ...process.env, DRISHTI_PORT: String(port), DRISHTI_DATA_DIR: data, DRISHTI_BANK_TIMEOUT: '90', DRISHTI_OFFLINE_GRACE: '25',
     GEMINI_API_KEY: '', SARVAM_API_KEY: '', PYTHONDONTWRITEBYTECODE: '1',
   },
   stdio: ['ignore', 'inherit', 'inherit'],
@@ -73,15 +73,22 @@ try {
     await click(/to a fake QR sticker/);
     await page.getByTestId('customer-phone').getByText('stranger9981@ybl', { exact: false }).waitFor();
     await click('Sample: swapped sticker');
+    const scanner = page.getByRole('dialog', { name: 'QR scanner' });
+    await scanner.getByTestId('scan-vpa').getByText('stranger9981@ybl').waitFor();
+    await scanner.getByText('Reported to the Paytm team', { exact: false }).waitFor();
+    await page.getByTestId('ticket-FRAUD').waitFor();  // reported before any alarm
     await verdict('QR_MISMATCH');
     await shot('3-fake-qr-found');
-    await click('हाँ, नकली है · अलार्म बजाओ');
+    await scanner.getByRole('button', { name: 'हाँ, नकली है · अलार्म बजाओ' }).click();
+    await scanner.getByRole('button', { name: 'बंद करें · Close' }).click();
     await verdict('SIREN_ON');
     await amount('नकली QR');
     await page.getByTestId('ticket-FRAUD').waitFor();
     await shot('4-siren');
     await click('Sample: my standee');
     await verdict('QR_OK');
+    await page.getByRole('dialog', { name: 'QR scanner' }).getByText('यह QR आपका है').waitFor();
+    await page.getByRole('dialog', { name: 'QR scanner' }).getByRole('button', { name: 'बंद करें · Close' }).click();
 
     // 4. Bank pending, then success without anyone asking
     await click(/stuck at bank/);
@@ -95,7 +102,8 @@ try {
     await click('Powered off');
     await page.waitForTimeout(3500);
     await click(/payment succeeds/);
-    await verdict('BOX_DEAD', 30000);
+    await verdict('BOX_OFF', 20000);  // money is safe; the shopkeeper checks the plug first
+    await verdict('BOX_DEAD', 40000);
     await page.getByTestId('ticket-TECHNICIAN').first().waitFor();
     await shot('5-technician');
     await click('Working');

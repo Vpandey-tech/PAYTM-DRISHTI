@@ -244,7 +244,12 @@ def create_app(engine: Engine | None = None, run_loop: bool = True, phone: dict[
 
     @app.post("/api/scan")
     def scan(body: Scan):
-        return {"case": engine.scan_qr(*parse_qr(body.qr))}
+        vpa, name = parse_qr(body.qr)
+        mine = config.BOUND_VPA.lower()
+        # The scanner shows exactly which account the QR pays, and whether it was reported to Paytm.
+        case_id = engine.scan_qr(vpa, name)
+        return {"case": case_id, "scan_id": engine.case_data(case_id).get("scan_id"), "vpa": vpa, "name": name, "mine": mine,
+                "match": vpa == mine if vpa else None, "reported": bool(vpa and vpa != mine)}
 
     @app.post("/api/scan/confirm")
     def confirm(body: Confirm):

@@ -1,7 +1,7 @@
 import { Activity, ShieldCheck } from 'lucide-react';
 import { post, type Act, type State } from './lib/api';
 
-const SHORT: Record<string, string> = { SOUNDBOX: 'Soundbox', BANK: 'Bank delays', QR: 'Fake QR' };
+const SHORT: Record<string, string> = { SOUNDBOX: 'Soundbox', BANK: 'Bank delays', QR: 'Money missing' };
 
 /** One line that says what the agent is doing right now, plus this week's problem counts. Updated in place. */
 export function CareBar({ state, compact = false }: { state: State | null; compact?: boolean }) {
@@ -37,6 +37,34 @@ export function CareBar({ state, compact = false }: { state: State | null; compa
           </span>
         ))}
       </span>
+    </div>
+  );
+}
+
+const BANK_STATE: Record<string, string> = {
+  PENDING: 'pending', BANK_OVERDUE: 'late · Paytm team told', BANK_STUCK: 'stuck · talk to your bank',
+  BANK_CLEARED: 'cleared', FAILED: 'failed',
+};
+
+/** Payments Drishti is watching at the bank, with how many daily checks it has made. */
+export function BankLog({ state }: { state: State | null }) {
+  const rows = state?.bank_log.filter((r) => r.state !== 'DONE' || state.now - r.checked < 300) ?? [];
+  if (!rows.length) return null;
+  return (
+    <div data-testid="bank-log" className="shrink-0 rounded-xl border border-amber-200 bg-amber-50/60 px-3 py-2 text-xs">
+      <p className="mb-1 font-bold uppercase tracking-wide text-amber-800">Bank watch</p>
+      <ul className="space-y-0.5">
+        {rows.map((r) => (
+          <li key={r.rrn + r.since} className="flex flex-wrap justify-between gap-x-3">
+            <span><b>{r.amt}</b> <span className="font-mono text-slate-500">…{r.rrn}</span></span>
+            <span className="text-slate-600">
+              {r.batch && r.state !== 'DONE' ? `in bank report ${r.batch}` : BANK_STATE[r.code] ?? r.code.toLowerCase()}
+              {r.days > 0 && ` · ${r.days} daily check${r.days > 1 ? 's' : ''}`}
+              {' · '}{new Date(r.checked * 1000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}
+            </span>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

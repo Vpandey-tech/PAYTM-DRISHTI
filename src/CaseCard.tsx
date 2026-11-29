@@ -12,7 +12,7 @@ export const TONE: Record<VerdictKind, { box: string; band: string }> = {
 };
 
 type Label = Record<Lang | 'en', string>;
-const LABELS: Record<VerdictKind | 'BOX_DEAD' | 'QR', Label> = {
+const LABELS: Record<VerdictKind | 'BOX_DEAD' | 'BOX_OFF' | 'BANK' | 'BATCH' | 'TECH' | 'QR', Label> = {
   GIVE: { hi: 'सामान दीजिए', mr: 'माल द्या', en: 'GIVE THE GOODS' },
   WAIT: { hi: 'रुकिए', mr: 'थांबा', en: 'WAIT' },
   HOLD: { hi: 'पेमेंट नहीं आया', mr: 'पेमेंट आले नाही', en: 'DO NOT GIVE' },
@@ -22,10 +22,18 @@ const LABELS: Record<VerdictKind | 'BOX_DEAD' | 'QR', Label> = {
   INFO: { hi: 'सब ठीक', mr: 'सर्व ठीक', en: 'ALL GOOD' },
   BOX_DEAD: { hi: 'सामान दीजिए · बॉक्स खराब', mr: 'माल द्या · बॉक्स बंद', en: 'GIVE · BOX NEEDS HELP' },
   QR: { hi: 'यह QR बंद करें', mr: 'हा QR बंद करा', en: 'STOP THIS QR' },
+  BOX_OFF: { hi: 'सामान दीजिए · बॉक्स बंद', mr: 'माल द्या · बॉक्स बंद', en: 'GIVE · BOX IS OFF' },
+  BANK: { hi: 'अपने बैंक से बात करें', mr: 'तुमच्या बँकेशी बोला', en: 'TALK TO YOUR BANK' },
+  BATCH: { hi: 'बैंक रिपोर्ट भेजी', mr: 'बँक रिपोर्ट पाठवली', en: 'BANK REPORT SENT' },
+  TECH: { hi: 'तकनीशियन आ रहा है', mr: 'तंत्रज्ञ येत आहे', en: 'TECHNICIAN ON THE WAY' },
 };
 
 function labelFor(c: Case): Label {
   if (c.code === 'BOX_DEAD') return LABELS.BOX_DEAD;
+  if (c.code === 'BOX_OFF') return LABELS.BOX_OFF;
+  if (c.code === 'BANK_STUCK') return LABELS.BANK;
+  if (c.code === 'BANK_BATCH') return LABELS.BATCH;
+  if (c.code === 'TECH_SENT') return LABELS.TECH;
   if (c.code === 'QR_MISMATCH' || c.code.startsWith('SIREN')) return LABELS.QR;
   return LABELS[c.verdict];
 }

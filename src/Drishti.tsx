@@ -3,12 +3,14 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { CareBar, CareCard } from './Care';
 import { CaseCard, TONE } from './CaseCard';
 import { post, type Act, type State } from './lib/api';
-import { scanSample, sendImage } from './lib/images';
+import { sendImage } from './lib/images';
+import type { Sample } from './Scanner';
+import { BankLog } from './Care';
 import { useVoice } from './lib/useVoice';
 
 const SAMPLES = ['450 आए, बॉक्स नहीं बोला', 'साडेचारशे रुपये आले', '1200 आए क्या?'];
 
-export function Drishti({ state, act, onScan }: { state: State | null; act: Act; onScan: () => void }) {
+export function Drishti({ state, act, onScan }: { state: State | null; act: Act; onScan: (sample?: Sample) => void }) {
   const [text, setText] = useState('');
   const [picked, setPicked] = useState<string | null>(null);
   const voice = useVoice(act);
@@ -56,7 +58,7 @@ export function Drishti({ state, act, onScan }: { state: State | null; act: Act;
           className="min-w-0 flex-1 rounded-xl border border-slate-300 px-3 text-base outline-none focus:border-navy"
         />
         <button type="submit" className="btn" disabled={!text.trim()} aria-label="Send"><Send className="size-4" /></button>
-        <button type="button" className="btn-quiet flex items-center gap-1.5" onClick={onScan}>
+        <button type="button" className="btn-quiet flex items-center gap-1.5" onClick={() => onScan()}>
           <ScanLine className="size-4" /> Scan
         </button>
         <button type="button" aria-label="Upload photo" className="btn-quiet" onClick={() => file.current?.click()}>
@@ -88,12 +90,13 @@ export function Drishti({ state, act, onScan }: { state: State | null; act: Act;
         {SAMPLES.map((s) => (
           <button key={s} type="button" className="chip" onClick={() => ask(s)}>{s}</button>
         ))}
-        <button type="button" className="chip" onClick={() => act(() => scanSample('valid_standee'))}>Sample: my standee</button>
-        <button type="button" className="chip" onClick={() => act(() => scanSample('fake_sticker'))}>Sample: swapped sticker</button>
+        <button type="button" className="chip" onClick={() => onScan('valid_standee')}>Sample: my standee</button>
+        <button type="button" className="chip" onClick={() => onScan('fake_sticker')}>Sample: swapped sticker</button>
         {voice.heard && <span data-testid="heard" className="text-xs text-slate-500">{voice.heard}</span>}
       </div>
 
       <CareCard state={state} act={act} />
+      <BankLog state={state} />
 
       {!current ? (
         <div className="flex flex-1 flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 p-8 text-center">
@@ -103,7 +106,7 @@ export function Drishti({ state, act, onScan }: { state: State | null; act: Act;
           </p>
         </div>
       ) : (
-        <CaseCard c={current} lang={state!.lang} act={act} onScan={onScan} />
+        <CaseCard c={current} lang={state!.lang} act={act} onScan={() => onScan()} />
       )}
 
       {current && (

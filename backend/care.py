@@ -29,7 +29,7 @@ from backend import config, messages, store
 PROBLEMS: dict[str, tuple[str, int]] = {
     "SOUNDBOX": ("Soundbox went silent", config.CARE_SOUNDBOX_REPEATS),
     "BANK": ("Payments stuck at the bank", config.CARE_BANK_REPEATS),
-    "QR": ("Fake QR found at the shop", config.CARE_QR_REPEATS),
+    "QR": ("Money not reaching the shop", config.CARE_QR_REPEATS),
 }
 ACTIVE = ("ASKING", "FILED", "VERIFYING")
 
@@ -47,6 +47,27 @@ def record(conn: sqlite3.Connection, now: float, problem: str, ref: str, **data:
     """Remember one problem. The same event (ref) is recorded once."""
     conn.execute("INSERT OR IGNORE INTO incidents (problem, ref, ts, data) VALUES (?,?,?,?)",
                  (problem, ref, now, json.dumps(data, ensure_ascii=False)))
+
+
+def record_qr(conn: sqlite3.Connection, now: float, ref: str, **data: Any) -> None:
+    """A QR found to pay someone else. If a customer complained about missing money in the last few minutes,
+    this is the same event: the scan explains that complaint instead of counting as a second one."""
+    for row in conn.execute("SELECT id, data FROM incidents WHERE problem='QR' AND complaint_id IS NULL AND ts>=? "
+                            "ORDER BY ts DESC", (now - config.SCAN_TTL * 5,)).fetchall():
+        old = json.loads(row["data"])
+        if old["kind"] == "missing" and not old.get("vpa"):
+            merged = {**old, "vpa": data.get("vpa"), "scan": ref}
+            conn.execute("UPDATE incidents SET data=? WHERE id=?", (json.dumps(merged, ensure_ascii=False), row["id"]))
+            return
+    record(conn, now, "QR", ref, **data)
+
+
+def qr_confirmed(conn: sqlite3.Connection, scan_id: str) -> None:
+    for row in conn.execute("SELECT id, ref, data FROM incidents WHERE problem='QR'").fetchall():
+        data = json.loads(row["data"])
+        if row["ref"] == scan_id or data.get("scan") == scan_id:
+            data["outcome"] = "shopkeeper confirmed it is fake; alarm sounded"
+            conn.execute("UPDATE incidents SET data=? WHERE id=?", (json.dumps(data, ensure_ascii=False), row["id"]))
 
 
 def outcome(conn: sqlite3.Connection, problem: str, ref: str, text: str) -> None:
@@ -68,7 +89,13 @@ def _line(problem: str, d: dict[str, Any]) -> str:
         head = f"{amt} (ref …{d.get('last4', '????')})"
         what = "failed at the bank" if d["kind"] == "failed" else f"pending beyond {d.get('secs', '?')}s"
         return f"{head}: {what}" + (f"; {d['outcome']}" if d.get("outcome") else "")
-    return f"Fake QR paying {d.get('vpa', 'unknown')} found on the counter and removed"
+    tail = f"; {d['outcome']}" if d.get("outcome") else ""
+    if d["kind"] == "missing":
+        found = f"; the QR on the counter pays {d['vpa']}" if d.get("vpa") else ""
+        return f"Customer said {amt} was paid; nothing reached the shop's account{found}{tail}"
+    if d["kind"] == "wrong_account":
+        return f"Customer receipt shows {amt or 'a payment'} to {d.get('vpa')}, not the shop{tail}"
+    return f"Standee scanned: the QR pays {d.get('vpa', 'unknown')}, not the shop{tail}"
 
 
 def _diagnosis(problem: str, kinds: Counter) -> tuple[str, str]:
@@ -84,11 +111,13 @@ def _diagnosis(problem: str, kinds: Counter) -> tuple[str, str]:
                 "Check SIM network quality and firmware; replace the box if resets keep being needed")
     if problem == "BANK":
         if kinds["failed"] > kinds["late"]:
-            return "Payments to this shop fail repeatedly", "Check the settlement account and the bank link for this merchant"
-        return ("Payments to this shop stay pending longer than expected",
-                "Check the settlement bank's response times and pending items for this merchant")
-    return ("QR stickers are being swapped at this shop repeatedly",
-            "Block the fraud accounts, give the shop a tamper-proof standee and alert the area team")
+            return ("Payments fail at the bank repeatedly; a bank-side issue, not Paytm or the Soundbox",
+                    "Shop advised to raise it with its bank; Paytm to check the bank link for this merchant")
+        return ("Payments stay pending at the bank and clear later: the delay is on the bank side, "
+                "not Paytm or the Soundbox",
+                "Shop advised to raise it with its bank; Paytm to flag this bank's delays")
+    return ("Customers' money is not reaching this shop; the QR may have been swapped",
+            "Verify these payments and the accounts named, block any fraud account, replace the standee")
 
 
 def _time_pattern(stamps: list[float]) -> str | None:

@@ -26,7 +26,7 @@ function Complaint({ t }: { t: Ticket }) {
 const NAMES: Record<Ticket['type'], string> = {
   FRAUD: 'Fraud alert',
   TECHNICIAN: 'Technician visit',
-  BANK: 'Bank delay',
+  BANK: 'Bank delay (bank side)',
   COMPLAINT: 'Complaint from the shopkeeper',
 };
 
@@ -51,7 +51,7 @@ export function Ops({ state, act }: { state: State | null; act: Act }) {
         {tickets.map((t) => (
           <article key={t.id} data-testid={`ticket-${t.type}`} className={`rounded-xl border p-3 ${t.status === 'OPEN' ? 'border-violet-300 bg-violet-50' : 'border-slate-200 opacity-60'}`}>
             <div className="flex items-center justify-between text-sm font-bold">
-              <span>{NAMES[t.type]}{t.data.ref ? ` · ${t.data.ref}` : ''}</span>
+              <span>{t.type === 'BANK' && t.data.batch ? `Bank report · ${t.data.batch}` : NAMES[t.type]}{t.data.ref ? ` · ${t.data.ref}` : ''}</span>
               <span className="font-mono text-[11px] text-slate-500">{t.status}</span>
             </div>
             {t.type === 'COMPLAINT' ? (

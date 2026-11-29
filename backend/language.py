@@ -248,3 +248,8 @@ def care_reply(text: str) -> str | None:
         return "later"
     send = re.search(_clean(r"भेजो|भेज\s*दो|भेज\s*दीजिए|भेजिए|पाठवा|पाठव|\b(?:bhejo|bhej\s*do|bhejiye|send|pathva)\b"), t)
     return "send" if send else None
+
+
+def mentions_money(text: str) -> bool:
+    """"1200 रुपये" is an amount; a bare "1200" right after "which one?" is the last four digits."""
+    return bool(re.search(_clean(_MONEY_WORDS), _clean(text)))

@@ -17,7 +17,7 @@ Every problem the counter agent handles is written down as an **incident** with 
 |---|---|---|
 | **Soundbox** | A payment or alarm was not confirmed by the box; the shopkeeper reports the speaker was not audible | `₹450 payment: box online but silent; fixed by Drishti in 9s (remote reset and resend)` |
 | **Bank** | A payment stayed pending past the limit, or failed after waiting | `₹1,200 (ref …4821): pending beyond 90s; cleared after 2.1 min` |
-| **QR** | The shopkeeper confirmed a fake QR sticker | `Fake QR paying stranger9981@ybl found on the counter and removed` |
+| **Money not reaching the shop** | A customer says they paid but nothing is in the ledger; a receipt shows another account; a standee scan shows a QR paying someone else (a scan within minutes of a complaint explains it, so it counts once) | `Customer said ₹500 was paid; nothing reached the shop's account; the QR on the counter pays stranger9981@ybl` |
 
 One event is recorded once (it has a unique reference), and its outcome is updated when the counter agent finishes.
 
@@ -27,7 +27,7 @@ One event is recorded once (it has a unique reference), and its outcome is updat
 |---|---|---|
 | Soundbox | 3 incidents | 7 days |
 | Bank | 2 incidents | 7 days |
-| QR | 2 incidents | 7 days |
+| Money not reaching the shop | 2 incidents | 7 days |
 
 Then it asks, in Hindi or Marathi, for example:
 
@@ -60,7 +60,13 @@ A **Complaint** ticket in the Paytm team queue:
 - **Money affected**: total amount across the payments involved
 - **Consent**: who approved and how (*Shopkeeper approved by voice at 29 Nov 18:42*)
 
-## 5. After it is sent
+## 5. Other things it watches on its own
+
+- **A QR that pays someone else** is reported to the Paytm team the moment it is scanned, marked *to verify*. The alarm still needs the shopkeeper's yes. The scanner shows the exact account the QR pays.
+- **A payment stuck at the bank** is checked once a day and each check is written to the **Bank watch** log. After 3 days still pending, Drishti tells the shopkeeper to talk to their bank. When several payments are late but clear later, it says plainly that the delay is the bank's, not Paytm's. When 3 or more payments are late at the same time, it sends **one bank report** listing all of them, stops alerting about those payments, updates the report if one clears or fails later, and keeps watching new payments normally.
+- **A box that is off**: the money is confirmed from the ledger, so the shopkeeper can give the goods; Drishti asks them to check the plug. If the box stays off past the grace period (30 s in the demo, 30 min in production) it calls a technician with the outage details. When power returns, a fresh payment is announced; an older one is reported on screen, never announced as new. When the Paytm team clicks **Dispatch technician**, the shopkeeper's screen shows **Technician on the way**, and no second technician is called for the same outage.
+
+## 6. After it is sent
 
 ```
 incidents ─► ASKING ─(send)─► FILED ─(Paytm: Mark fixed)─► VERIFYING ─(no repeat)─► FIXED
@@ -70,14 +76,14 @@ incidents ─► ASKING ─(send)─► FILED ─(Paytm: Mark fixed)─► VERIF
 
 Drishti does not take "fixed" on trust. It keeps watching. If the problem returns, it re-opens the complaint with *"Problem returned after Paytm marked it fixed"* and tells the shopkeeper on screen; nothing for them to do.
 
-## 6. What the screens show
+## 7. What the screens show
 
 - **Agent bar** (one line, updated in place): what it is doing right now (*Fixing the Soundbox*, *Watching the bank*, *Waiting for your answer*, *Checking Paytm's fix holds*), the box heartbeat, and this week's counts per problem (*Soundbox 2/3*).
 - **Question card**: the question, the evidence and two buttons.
 - **News line**: complaint sent, fix being checked, fix confirmed, re-opened.
 - **Paytm team panel**: the complaint with cause, request, pattern, evidence and consent; **Mark fixed** starts the check.
 
-## 7. Trade-offs, honestly
+## 8. Trade-offs, honestly
 
 | Choice | Why | Cost |
 |---|---|---|
@@ -87,6 +93,6 @@ Drishti does not take "fixed" on trust. It keeps watching. If the problem return
 | Fix check of 2 minutes | Lets the demo show the full loop | Production would watch for 7 days (`DRISHTI_CARE_VERIFY`) |
 | Complaint is a ticket in Drishti's own queue | No real Paytm support API is available here | Production would call Paytm's CRM/ticketing API with the same evidence |
 
-## 8. Tests
+## 9. Tests
 
-[backend/tests/test_care.py](backend/tests/test_care.py) covers: asking only at the threshold; never while serving a customer; "later" and the snooze; silence is not consent; new incidents joining a filed complaint; fix verified, and re-opened when the problem returns; bank and QR problems; one question at a time; voice answers that must not collide with payment talk; time patterns; and hosted access. The browser test ([scripts/e2e.mjs](scripts/e2e.mjs)) checks that the question is spoken exactly once and nothing is sent before "send".
+[backend/tests/test_care.py](backend/tests/test_care.py) covers: asking only at the threshold; never while serving a customer; "later" and the snooze; silence is not consent; new incidents joining a filed complaint; fix verified, and re-opened when the problem returns; bank and QR problems; one question at a time; voice answers that must not collide with payment talk; time patterns; and hosted access. [backend/tests/test_followups.py](backend/tests/test_followups.py) covers missing money, manual QR reports, daily bank checks and the box-off flow. The browser test ([scripts/e2e.mjs](scripts/e2e.mjs)) checks that the question is spoken exactly once and nothing is sent before "send".

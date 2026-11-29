@@ -1,7 +1,7 @@
 import { Ear, Mic, ScanLine, Square, Volume2, VolumeX } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BoxFace } from './BoxFace';
-import { CareBar, CareCard } from './Care';
+import { BankLog, CareBar, CareCard } from './Care';
 import { CaseCard } from './CaseCard';
 import { Scanner } from './Scanner';
 import { silence, unlockAudio } from './lib/audio';
@@ -72,6 +72,7 @@ export function Phone() {
       <CareBar state={state} compact />
       <main className="min-h-0 flex-1 space-y-2 overflow-y-auto">
         <CareCard state={state} act={act} />
+        <BankLog state={state} />
         {current ? (
           <CaseCard c={current} lang={state!.lang} act={act} onScan={() => setScanning(true)} />
         ) : (

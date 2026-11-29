@@ -1,13 +1,15 @@
 import { Smartphone } from 'lucide-react';
 import { BoxFace } from './BoxFace';
 import type { BoxMode, State } from './lib/api';
-import type { useSoundbox } from './lib/useSoundbox';
+import { formatPaise, type useSoundbox } from './lib/useSoundbox';
 
 const MODES: { id: BoxMode; label: string }[] = [
   { id: 'ok', label: 'Working' },
   { id: 'stale', label: 'Stuck' },
   { id: 'off', label: 'Powered off' },
 ];
+
+const STUCK = [120000, 85000, 230000, 64000];
 
 export interface CustomerPhone {
   amount: string;
@@ -32,6 +34,8 @@ export function Counter({
   onPay: (amountPaise: number, kind: string) => void;
   onBank: (success: boolean) => void;
 }) {
+  // Each stuck payment has a different amount, so several stuck at once can be told apart.
+  const stuck = STUCK[(state?.bank_log.length ?? 0) % STUCK.length];
   return (
     <section aria-label="Shop counter" className="panel">
       <h2 className="panel-title">Shop counter</h2>
@@ -67,7 +71,7 @@ export function Counter({
       <div className="space-y-1.5">
         <p className="label">Customer pays (simulate)</p>
         <button type="button" className="sim" onClick={() => onPay(45000, 'success')}><b>₹450</b> payment succeeds</button>
-        <button type="button" className="sim" onClick={() => onPay(120000, 'pending')}><b>₹1,200</b> stuck at bank</button>
+        <button type="button" className="sim" onClick={() => onPay(stuck, 'pending')}><b>{formatPaise(stuck)}</b> stuck at bank</button>
         <button type="button" className="sim" onClick={() => onPay(45000, 'fake_qr')}><b>₹450</b> to a fake QR sticker</button>
       </div>
 
