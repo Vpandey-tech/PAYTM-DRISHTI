@@ -215,6 +215,7 @@ def test_time_pattern():
     import datetime as dt
     base = dt.datetime(2026, 11, 20, 18, 30).timestamp()
     assert care._time_pattern([base, base + 86400, base + 2 * 86400 + 1800]) == "3 of 3 between 18:00 and 20:00"
+    assert care._time_pattern([base, base + 60, base + 120]) is None  # one burst on one day is not a pattern
     assert care._time_pattern([base, base + 6 * 3600, base + 12 * 3600]) is None
 
 

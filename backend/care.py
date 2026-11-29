@@ -79,7 +79,8 @@ def _diagnosis(problem: str, kinds: Counter) -> tuple[str, str]:
         if kinds["offline"] > kinds["stuck"]:
             return ("Box loses power or network (no heartbeat)",
                     "Check the power adapter, battery and SIM signal; replace the box if it continues")
-        return ("Box stays online but its payment session gets stuck; a remote reset fixes it each time",
+        also = f"; it also lost power or network {kinds['offline']} time(s)" if kinds["offline"] else ""
+        return ("Box stays online but its payment session gets stuck; a remote reset fixes it" + also,
                 "Check SIM network quality and firmware; replace the box if resets keep being needed")
     if problem == "BANK":
         if kinds["failed"] > kinds["late"]:
@@ -92,7 +93,8 @@ def _diagnosis(problem: str, kinds: Counter) -> tuple[str, str]:
 
 def _time_pattern(stamps: list[float]) -> str | None:
     """Name a two-hour band if most incidents fall in it."""
-    if len(stamps) < 3:
+    # A time pattern means something only across several days, not within one busy hour.
+    if len(stamps) < 3 or len({datetime.fromtimestamp(t).date() for t in stamps}) < 2:
         return None
     hours = Counter(datetime.fromtimestamp(t).hour for t in stamps)
     start, hits = max(((h, hours[h] + hours[(h + 1) % 24]) for h in range(24)), key=lambda x: x[1])

@@ -277,8 +277,10 @@ class Engine:
         data = json.loads(case["data"])
         if self._acked(case):
             self._step(case["id"], "CONFIRMED")
+            secs = now - case["created_ts"]
             care.outcome(self.conn, "SOUNDBOX", case["id"],
-                         f"fixed by Drishti in {now - case['created_ts']:.0f}s (remote reset and resend)")
+                         f"technician called; announced when the box came back after {secs:.0f}s"
+                         if data.get("was_gone") else f"fixed by Drishti in {secs:.0f}s (remote reset and resend)")
             self._update(case["id"], state="DONE", code="ANNOUNCED" if chime else "SIREN_ON",
                          verdict="GIVE" if chime else "HOLD", visible=case["visible"])
             self._close_tickets("TECHNICIAN", config.DEVICE_ID)
