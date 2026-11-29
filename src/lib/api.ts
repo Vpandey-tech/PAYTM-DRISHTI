@@ -23,8 +23,8 @@ export interface Case {
 
 export interface Ticket {
   id: string;
-  type: 'FRAUD' | 'RISK' | 'TECHNICIAN' | 'BANK';
-  status: 'OPEN' | 'APPROVED' | 'REJECTED' | 'DONE';
+  type: 'FRAUD' | 'TECHNICIAN' | 'BANK';
+  status: 'OPEN' | 'DONE';
   data: { amt?: string; payer?: string; vpa?: string; proof?: string; device?: string };
 }
 

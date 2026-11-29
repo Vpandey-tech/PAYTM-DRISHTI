@@ -161,31 +161,20 @@ class Engine:
         self._step(case_id, "WATCHING")
         return case_id
 
-    def _hold_for_risk(self, rrn: str) -> str:
-        case = self._case_for("risk", rrn)
-        if case:
-            return case["id"]
-        facts = self._facts(self._payment(rrn))
-        case_id = self._new_case("risk", rrn, "HELD", "HUMAN", "RISK", facts)
-        self._ticket("RISK", rrn, case_id, **facts)
-        return case_id
-
     # ------------------------------------------------------------------ demo world
     @atomic
     def customer_pays(self, amount_paise: int, kind: str) -> dict[str, Any]:
         """Stand-in for the UPI switch. A fake-QR payment never reaches Paytm, so nothing is recorded."""
         if kind == "fake_qr":
             return {"recorded": False}
-        status = {"success": "SETTLED", "pending": "DEEMED_APPROVED", "risk": "RISK_HOLD"}[kind]
+        status = {"success": "SETTLED", "pending": "DEEMED_APPROVED"}[kind]
         count = self._one("SELECT COUNT(*) AS c FROM payments")["c"]
         rrn = f"{random.randrange(10**7, 10**8)}{(7741 + (count - 1) * 1151) % 10000:04d}"
         self._add_payment(rrn, amount_paise, PAYERS[(count - 1) % len(PAYERS)], status, self.now())
         if status == "SETTLED":
             self._deliver(rrn, visible=False)  # the normal push; Drishti steps in only if it goes unconfirmed
-        elif status == "DEEMED_APPROVED":
-            self._watch_bank(rrn)
         else:
-            self._hold_for_risk(rrn)
+            self._watch_bank(rrn)
         return {"recorded": True, "rrn": rrn}
 
     @atomic
@@ -411,14 +400,9 @@ class Engine:
         claimed = rupees(claim.amount_paise) if claim.amount_paise is not None else None
         extra = {"claimed": claimed} if claimed else {}
 
-        if code in ("DELIVER", "IN_FLIGHT", "PENDING", "RISK"):
+        if code in ("DELIVER", "IN_FLIGHT", "PENDING"):
             rrn = pay["rrn"]
-            if code == "PENDING":
-                case_id = self._watch_bank(rrn)
-            elif code == "RISK":
-                case_id = self._hold_for_risk(rrn)
-            else:
-                case_id = self._deliver(rrn, visible=True)
+            case_id = self._watch_bank(rrn) if code == "PENDING" else self._deliver(rrn, visible=True)
             self._step(case_id, "ASKED", text=text)
             self._step(case_id, "LEDGER",
                        result=f"{rupees(pay['amount_paise'])} {pay['status']} from {mask(pay['payer_vpa'])}")
@@ -445,8 +429,6 @@ class Engine:
             data.update(self._facts(pay))
             data["vpa"] = pay["payee_vpa"]
         if code == "FAILED":
-            if pay["status"] == "BLOCKED":
-                return self._say("RISK_REJECTED", "HOLD", data, text, "rejected by Paytm risk")
             return self._say(code, "HOLD", data, text, "payment FAILED")
         data["suggest_scan"] = code in ("NOT_FOUND", "STALE", "WRONG_ACCOUNT")
         result = {"NOT_FOUND": "no matching payment", "STALE": "only an old payment matches",
@@ -528,36 +510,12 @@ class Engine:
 
     # ------------------------------------------------------------------ Paytm ops
     @atomic
-    def resolve_ticket(self, ticket_id: str, action: str) -> None:
-        now = self.now()
+    def resolve_ticket(self, ticket_id: str) -> None:
         ticket = self._one("SELECT * FROM tickets WHERE id=?", ticket_id)
         if ticket is None or ticket["status"] != "OPEN":
             raise Conflict("This ticket is already closed")
-        allowed = ("approve", "reject") if ticket["type"] == "RISK" else ("done",)
-        if action not in allowed:
-            raise Conflict(f"Allowed actions: {', '.join(allowed)}")
-        status = {"approve": "APPROVED", "reject": "REJECTED", "done": "DONE"}[action]
-        self.conn.execute("UPDATE tickets SET status=? WHERE id=?", (status, ticket_id))
-        store.audit(self.conn, now, "TICKET", ticket_id=ticket_id, action=action)
-        if ticket["type"] != "RISK":
-            return
-        rrn = ticket["ref"]
-        case = self._case_for("risk", rrn)
-        if action == "approve":
-            changed = self.conn.execute(
-                "UPDATE payments SET status='SETTLED', bank_status='SETTLED', settled_ts=? "
-                "WHERE rrn=? AND status='RISK_HOLD'", (now, rrn)).rowcount
-        else:
-            changed = self.conn.execute(
-                "UPDATE payments SET status='BLOCKED' WHERE rrn=? AND status='RISK_HOLD'", (rrn,)).rowcount
-        if not changed:
-            raise Conflict("The payment is no longer on hold")
-        self._step(case["id"], "OFFICER", action="approved" if action == "approve" else "rejected")
-        if action == "approve":
-            self._update(case["id"], state="DONE", code="SENDING", verdict="GIVE")
-            self._deliver(rrn, visible=True)
-        else:
-            self._update(case["id"], state="DONE", code="RISK_REJECTED", verdict="HOLD")
+        self.conn.execute("UPDATE tickets SET status='DONE' WHERE id=?", (ticket_id,))
+        store.audit(self.conn, self.now(), "TICKET", ticket_id=ticket_id, action="done")
 
     # ------------------------------------------------------------------ screen
     @atomic

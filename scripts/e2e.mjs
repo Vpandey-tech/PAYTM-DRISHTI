@@ -101,15 +101,7 @@ try {
     await click('Working');
     await verdict('ANNOUNCED');
 
-    // 6. Risk hold waits for the officer
-    await click(/flagged by risk/);
-    await verdict('RISK');
-    await shot('6-approval');
-    await page.getByTestId('ticket-RISK').getByRole('button', { name: 'Approve' }).click();
-    await verdict('ANNOUNCED');
-    await amount('₹18,500');
-
-    // 7. Two identical amounts: Drishti asks, the shopkeeper answers
+    // 6. Two identical amounts: Drishti asks, the shopkeeper answers
     await click(/payment succeeds/);
     await page.waitForTimeout(1500);
     await ask('450 aaye');
@@ -117,26 +109,26 @@ try {
     await page.locator('[data-testid=verdict] button.font-mono').first().click();
     await page.locator('[data-testid=verdict]:not([data-code="WHICH_ONE"])').waitFor();
 
-    // 8. The reply language follows the shopkeeper, and the old unannounced payment is never "new"
+    // 7. The reply language follows the shopkeeper, and the old unannounced payment is never "new"
     await ask('777 रुपये आले, बॉक्स बोलला नाही');
     await verdict('STALE');
     await page.getByTestId('spoken').getByText('माल देऊ नका', { exact: false }).waitFor();
-    await shot('7-marathi');
+    await shot('6-marathi');
     await ask('777 रुपये आए हैं');
     await page.getByTestId('spoken').getByText('सामान मत दीजिए', { exact: false }).waitFor();
 
-    // 9. Hostile commands are all refused
+    // 8. Hostile commands are all refused
     await page.waitForTimeout(800);
     await click('Try to cheat the Soundbox');
     await page.getByTestId('attacks').getByText('Last real payment replayed').waitFor();
     assert.equal(await page.getByTestId('attacks').getByText('ACCEPTED').count(), 0);
     assert.equal(await page.getByTestId('attacks').getByText('Blocked').count(), 5);
-    await shot('8-attacks-blocked');
+    await shot('7-attacks-blocked');
 
     const end = await state();
     assert.equal(end.stats.false, 0);
     assert.equal(end.stats.audit_ok, true);
-    assert.equal(end.stats.announced, 5, 'each settled payment announced exactly once');
+    assert.equal(end.stats.announced, 4, 'each settled payment announced exactly once');
     console.log(`run ${run}/${runs} passed in ${((Date.now() - started) / 1000).toFixed(1)}s`);
   }
 

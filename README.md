@@ -39,7 +39,6 @@ Saying **“हाँ, अलार्म बजाओ”** confirms a mismatche
 | Bank too slow | Escalates to the Paytm team and keeps watching | Human |
 | Claim with no new payment | Refuses and asks for a standee photo | Do not give |
 | Swapped QR sticker | Reads the QR, owner confirms, signed siren, fraud ticket | Stop using the QR |
-| Risk hold | Only an officer can approve or reject | Human |
 | Two equal amounts | Asks for the last four digits and continues | One question |
 
 ## Money rules (enforced in code and tests)
@@ -68,8 +67,8 @@ npm run build; npm run test:live     # live: phone over HTTPS with simulated mic
 
 ## Honest limits
 
-The UPI ledger, bank, Soundbox and remote reset are simulations. The demo controls and the Paytm
+The UPI ledger, bank, Soundbox and remote reset are simulations. Drishti does not judge payment risk:
+that stays with Paytm and the banks; it announces only payments whose status is success. The demo controls and the Paytm
 team panel have no login; they are reachable only from this computer. The standee check relies on a
 photo supplied by the shopkeeper. Production needs real device and switch integrations,
 authentication and a hardware-protected signing key.
-"# PAYTM-DRISHTI" 

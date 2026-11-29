@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS device (
 CREATE TABLE IF NOT EXISTS payments (
   rrn TEXT PRIMARY KEY, merchant_id TEXT NOT NULL, amount_paise INTEGER NOT NULL, payer_vpa TEXT NOT NULL,
   payee_vpa TEXT NOT NULL,
-  status TEXT NOT NULL CHECK (status IN ('SETTLED','DEEMED_APPROVED','RISK_HOLD','FAILED','BLOCKED')),
+  status TEXT NOT NULL CHECK (status IN ('SETTLED','DEEMED_APPROVED','FAILED')),
   bank_status TEXT NOT NULL, created_ts REAL NOT NULL, settled_ts REAL);
 CREATE TABLE IF NOT EXISTS commands (
   id TEXT PRIMARY KEY, kind TEXT NOT NULL CHECK (kind IN ('CHIME','SIREN')), rrn TEXT, scan_id TEXT,
@@ -38,8 +38,8 @@ CREATE TABLE IF NOT EXISTS steps (
   id INTEGER PRIMARY KEY AUTOINCREMENT, case_id TEXT NOT NULL, ts REAL NOT NULL, code TEXT NOT NULL,
   data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS tickets (
-  id TEXT PRIMARY KEY, type TEXT NOT NULL CHECK (type IN ('FRAUD','RISK','TECHNICIAN','BANK')),
-  ref TEXT NOT NULL, status TEXT NOT NULL CHECK (status IN ('OPEN','APPROVED','REJECTED','DONE')),
+  id TEXT PRIMARY KEY, type TEXT NOT NULL CHECK (type IN ('FRAUD','TECHNICIAN','BANK')),
+  ref TEXT NOT NULL, status TEXT NOT NULL CHECK (status IN ('OPEN','DONE')),
   data TEXT NOT NULL, created_ts REAL NOT NULL);
 CREATE UNIQUE INDEX IF NOT EXISTS one_open_ticket ON tickets(type, ref) WHERE status='OPEN';
 CREATE TABLE IF NOT EXISTS scans (
@@ -63,6 +63,9 @@ def connect(path: str) -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA busy_timeout=5000")
+    old = conn.execute("SELECT sql FROM sqlite_master WHERE name='payments'").fetchone()
+    if old and "RISK_HOLD" in old["sql"]:  # created by a version that had a risk hold
+        conn.executescript("".join(f"DROP TABLE IF EXISTS {t};" for t in TABLES))
     conn.executescript(SCHEMA)
     columns = {row["name"] for row in conn.execute("PRAGMA table_info(device)")}
     for name, definition in (("lang", "TEXT NOT NULL DEFAULT 'hi'"), ("sim_mode", "TEXT NOT NULL DEFAULT 'ok'"),

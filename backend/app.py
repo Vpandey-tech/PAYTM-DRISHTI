@@ -55,7 +55,7 @@ class Speaker(BaseModel):
 
 
 class Action(BaseModel):
-    action: Literal["approve", "reject", "done"]
+    action: Literal["done"] = "done"
 
 
 class Ack(BaseModel):
@@ -90,7 +90,7 @@ class Sync(BaseModel):
 
 class Pay(BaseModel):
     amount_paise: int = Field(gt=0, le=config.MAX_PAISE)
-    kind: Literal["success", "pending", "risk", "fake_qr"] = "success"
+    kind: Literal["success", "pending", "fake_qr"] = "success"
 
 
 class Bank(BaseModel):
@@ -225,7 +225,7 @@ def create_app(engine: Engine | None = None, run_loop: bool = True, phone: dict[
 
     @app.post("/api/tickets/{ticket_id}")
     def ticket(ticket_id: str, body: Action):
-        engine.resolve_ticket(ticket_id, body.action)
+        engine.resolve_ticket(ticket_id)
         return {"ok": True}
 
     # Demo-world controls: they stand in for the customer, the bank and an attacker.

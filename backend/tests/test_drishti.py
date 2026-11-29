@@ -381,30 +381,27 @@ def test_watcher_survives_restart(tmp_path, clock):
     assert len(box.played) == 1
 
 
-# ---------------------------------------------------------------- human review
-def test_risk_hold_needs_a_human(engine, clock):
-    box = Box(engine)
-    engine.customer_pays(1850000, "risk")
-    run(engine, box, clock, 10)
-    assert box.played == []
-    ticket = tickets(engine, "RISK")[0]["id"]
-    engine.resolve_ticket(ticket, "approve")
-    run(engine, box, clock, 4)
-    assert len(box.played) == 1
+# ---------------------------------------------------------------- the team queue
+def test_closing_a_ticket_announces_nothing(engine, clock):
+    box = Box(engine, "off")
+    engine.customer_pays(45000, "success")
+    run(engine, box, clock, 14)
+    ticket = tickets(engine, "TECHNICIAN")[0]["id"]
+    engine.resolve_ticket(ticket)
     with pytest.raises(Conflict):
-        engine.resolve_ticket(ticket, "approve")
+        engine.resolve_ticket(ticket)
+    assert box.played == [] and not tickets(engine, "TECHNICIAN")
 
 
-def test_rejected_risk_can_never_be_approved(engine, clock):
-    box = Box(engine)
-    engine.customer_pays(1850000, "risk")
-    ticket = tickets(engine, "RISK")[0]["id"]
-    engine.resolve_ticket(ticket, "reject")
-    with pytest.raises(Conflict):
-        engine.resolve_ticket(ticket, "approve")
-    run(engine, box, clock, 10)
-    answer = ask(engine, "18500 aaye")
-    assert box.played == [] and answer["verdict"] == "HOLD" and answer["code"] == "RISK_REJECTED"
+def test_old_database_with_risk_rows_starts_fresh(tmp_path, clock):
+    path = str(tmp_path / "old.db")
+    conn = store.sqlite3.connect(path)
+    conn.execute("CREATE TABLE payments (rrn TEXT, status TEXT CHECK (status IN ('SETTLED','RISK_HOLD')))")
+    conn.execute("INSERT INTO payments VALUES ('1','RISK_HOLD')")
+    conn.commit()
+    conn.close()
+    engine = Engine(path, SigningKey.generate(), clock)
+    assert [r["status"] for r in engine.conn.execute("SELECT status FROM payments")] == ["SETTLED"]
 
 
 # ---------------------------------------------------------------- scenario 3: fake QR
@@ -500,7 +497,7 @@ def test_random_actions_never_break_the_money_rules(engine, clock):
         action = rng.randrange(10)
         try:
             if action == 0:
-                engine.customer_pays(rng.choice([45000, 50000, 120000]), rng.choice(["success", "pending", "risk"]))
+                engine.customer_pays(rng.choice([45000, 50000, 120000]), rng.choice(["success", "pending"]))
             elif action == 1:
                 engine.bank_answers(rng.random() < 0.6)
             elif action == 2:
@@ -509,7 +506,7 @@ def test_random_actions_never_break_the_money_rules(engine, clock):
                 engine.ask(rng.choice(["450 aaye", "500 aaye", "1200 aaye speaker kharab", "777 aaye"]))
             elif action == 4 and engine.state()["tickets"]:
                 t = rng.choice(engine.state()["tickets"])
-                engine.resolve_ticket(t["id"], rng.choice(["approve", "reject", "done"]))
+                engine.resolve_ticket(t["id"])
         except Conflict:
             pass
         run(engine, box, clock, rng.choice([0.5, 2, 5]))

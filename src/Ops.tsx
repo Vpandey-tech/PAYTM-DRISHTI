@@ -2,7 +2,6 @@ import { post, type Act, type State, type Ticket } from './lib/api';
 
 const NAMES: Record<Ticket['type'], string> = {
   FRAUD: 'Fraud alert',
-  RISK: 'Approval needed',
   TECHNICIAN: 'Technician visit',
   BANK: 'Bank delay',
 };
@@ -11,7 +10,7 @@ export function Ops({ state, act }: { state: State | null; act: Act }) {
   const tickets = state?.tickets ?? [];
   const stats = state?.stats ?? { announced: 0, false: 0, audit_ok: true };
   const attack = state?.attack;
-  const resolve = (id: string, action: string) => act(() => post(`/api/tickets/${id}`, { action }));
+  const resolve = (id: string) => act(() => post(`/api/tickets/${id}`, { action: 'done' }));
   return (
     <section aria-label="Paytm team" className="panel">
       <h2 className="panel-title">Paytm team</h2>
@@ -28,18 +27,9 @@ export function Ops({ state, act }: { state: State | null; act: Act }) {
               {[t.data.amt, t.data.payer, t.data.vpa, t.data.proof, t.data.device].filter(Boolean).join(' · ')}
             </p>
             {t.status === 'OPEN' && (
-              <div className="mt-2 flex gap-2">
-                {t.type === 'RISK' ? (
-                  <>
-                    <button type="button" className="btn flex-1 !bg-emerald-700" onClick={() => resolve(t.id, 'approve')}>Approve</button>
-                    <button type="button" className="btn-quiet flex-1" onClick={() => resolve(t.id, 'reject')}>Reject</button>
-                  </>
-                ) : (
-                  <button type="button" className="btn flex-1" onClick={() => resolve(t.id, 'done')}>
-                    {t.type === 'TECHNICIAN' ? 'Dispatch technician' : 'Take over'}
-                  </button>
-                )}
-              </div>
+              <button type="button" className="btn mt-2 w-full" onClick={() => resolve(t.id)}>
+                {t.type === 'TECHNICIAN' ? 'Dispatch technician' : 'Take over'}
+              </button>
             )}
           </article>
         ))}

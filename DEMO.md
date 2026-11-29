@@ -16,7 +16,7 @@
 | 0:20 | Laptop: **Stuck**, then **₹450 payment succeeds** | Stay quiet. The phone announces by itself. "Nobody asked. Drishti noticed, reset, resent and verified." |
 | 0:55 | **₹1,200 stuck at bank**, then **Bank succeeds** | "Not confirmed, so no announcement. It watched and spoke on its own." |
 | 1:20 | **₹450 to a fake QR sticker**. Tap mic: "पाँच सौ रुपये आए, बॉक्स नहीं बोला" | "No payment. Drishti opens the camera itself." Show the printed sticker. |
-| 1:45 | Tap mic: "हाँ, अलार्म बजाओ" | "Siren, and the risk team has the case. Caught on the first victim." |
+| 1:45 | Tap mic: "हाँ, अलार्म बजाओ" | "Siren, and the Paytm fraud team has the case. Caught on the first victim." |
 | 2:05 | **Powered off**, then **₹450 payment succeeds** | Talk for 12 seconds. "It cannot fix dead hardware, so it says goods are safe to give and calls a technician." |
 | 2:30 | **Working**, then **Try to cheat the Soundbox** | "Edited, forged, redirected, late and replayed commands: all refused." |
 | 2:50 | Point at the counter | "Zero announcements without settled money." |

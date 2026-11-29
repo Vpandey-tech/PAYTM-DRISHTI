@@ -12,10 +12,10 @@ from backend.app import create_app
 def prepare_voice() -> None:
     """Record the demo sentences once, so they play instantly and still work if the internet drops."""
     demo = [("ANNOUNCED", "₹450"), ("FIXING", "₹450"), ("ALREADY", "₹450"), ("BOX_DEAD", "₹450"), ("PENDING", "₹1,200"),
-            ("BANK_CLEARED", "₹1,200"), ("RISK", "₹18,500"), ("ANNOUNCED", "₹1,200"), ("ANNOUNCED", "₹18,500"),
+            ("BANK_CLEARED", "₹1,200"), ("ANNOUNCED", "₹1,200"),
             ("NOT_FOUND", ""), ("STALE", "₹777"), ("QR_MISMATCH", ""), ("QR_OK", ""), ("NEED_AMOUNT", "")]
     for lang in ("hi", "mr"):
-        for paise in (45000, 120000, 1850000):
+        for paise in (45000, 120000):
             money = messages.spoken_amount(messages.rupees(paise))
             line = f"पेटीएम वर {money} प्राप्त झाले" if lang == "mr" else f"पेटीएम पर {money} प्राप्त हुए"
             if ai.speak(line, lang) is None:

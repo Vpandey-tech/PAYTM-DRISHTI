@@ -17,3 +17,6 @@ __pycache__/
 *.pyc
 .pytest_cache/
 local_data/
+.claude/settings.local.json
+screenshots/failure.png
+screenshots/live-failure.png

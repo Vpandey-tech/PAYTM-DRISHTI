@@ -99,7 +99,7 @@ function Dashboard() {
             setCustomer({
               amount: formatPaise(amount_paise),
               to: kind === 'fake_qr' ? 'stranger9981@ybl (the sticker)' : state?.merchant.vpa ?? '',
-              status: kind === 'pending' ? 'Processing' : kind === 'risk' ? 'Debited' : 'Paid ✓',
+              status: kind === 'pending' ? 'Processing' : 'Paid ✓',
             });
           })}
           onBank={(success) => act(() => post('/api/sim/bank', { success }))}

@@ -26,8 +26,8 @@ def _event_ts(p: Payment) -> float:
 
 
 def _is_recent(p: Payment, now: float, window: float) -> bool:
-    # A payment still open at the bank or in review stays relevant however long it takes.
-    return p["status"] in ("DEEMED_APPROVED", "RISK_HOLD") or now - _event_ts(p) <= window
+    # A payment still open at the bank stays relevant however long it takes.
+    return p["status"] == "DEEMED_APPROVED" or now - _event_ts(p) <= window
 
 
 def classify(p: Payment, announced: set[str], in_flight: set[str], bound_vpa: str, now: float,
@@ -37,8 +37,6 @@ def classify(p: Payment, announced: set[str], in_flight: set[str], bound_vpa: st
     status = p["status"]
     if status == "DEEMED_APPROVED":
         return Decision("PENDING", p)
-    if status == "RISK_HOLD":
-        return Decision("RISK", p)
     if status != "SETTLED":
         return Decision("FAILED", p)
     if p["settled_ts"] is None or now - p["settled_ts"] > window:

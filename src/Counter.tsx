@@ -69,7 +69,6 @@ export function Counter({
         <button type="button" className="sim" onClick={() => onPay(45000, 'success')}><b>₹450</b> payment succeeds</button>
         <button type="button" className="sim" onClick={() => onPay(120000, 'pending')}><b>₹1,200</b> stuck at bank</button>
         <button type="button" className="sim" onClick={() => onPay(45000, 'fake_qr')}><b>₹450</b> to a fake QR sticker</button>
-        <button type="button" className="sim" onClick={() => onPay(1850000, 'risk')}><b>₹18,500</b> flagged by risk</button>
       </div>
 
       {customer && (
