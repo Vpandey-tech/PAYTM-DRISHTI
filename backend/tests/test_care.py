@@ -232,3 +232,9 @@ def test_hosted_mode_trusts_keys_not_addresses(engine):
     assert laptop.get("/api/phone?key=admin-secret").json() == {"url": hosted["url"], "self_signed": False}
     assert laptop.post("/api/sim/pay", json={"amount_paise": 100}).status_code == 200  # cookie remembered
     assert TestClient(app, base_url="https://drishti.example").get("/api/state?key=wrong").status_code == 403
+
+
+def test_send_with_nothing_waiting_is_not_a_payment_question(engine):
+    assert engine.ask("हाँ, भेजो") == []
+    assert engine.ask("alarm bajao") == []
+    assert engine.state()["cases"] == []

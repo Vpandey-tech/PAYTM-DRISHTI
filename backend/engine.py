@@ -403,10 +403,11 @@ class Engine:
                 return [self.confirm_fake_qr(waiting["ref"])]
         claims = language.parse(text)
         reply = language.care_reply(text)
-        if reply and not any(c.amount_paise for c in claims) and \
-                self._one("SELECT 1 FROM complaints WHERE state='ASKING'"):
-            care.answer(self.conn, self.now(), None, reply == "send", "voice")
-            return []
+        if (reply or language.confirms_alarm(text)) and not any(c.amount_paise or c.last4 for c in claims):
+            # "send" / "alarm bajao" with no amount is an answer, never a payment question.
+            if reply and self._one("SELECT 1 FROM complaints WHERE state='ASKING'"):
+                care.answer(self.conn, self.now(), None, reply == "send", "voice")
+            return []  # nothing was waiting for it (already answered by tap): stay quiet
         digits = language.digits_only_reply(text)
         if digits:
             pending = self._one("SELECT * FROM cases WHERE code='WHICH_ONE' AND updated_ts>=? ORDER BY rev DESC LIMIT 1",

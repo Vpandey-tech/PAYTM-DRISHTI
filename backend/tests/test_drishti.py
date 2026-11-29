@@ -590,7 +590,7 @@ def test_spoken_alarm_order(text, expected):
 
 
 def test_voice_can_confirm_only_a_waiting_scan(engine, clock):
-    assert ask(engine, "alarm bajao")["code"] == "NEED_AMOUNT"
+    assert engine.ask("alarm bajao") == [] and not engine.state()["cases"]  # nothing waiting: no alarm, no question
     engine.scan_qr("stranger9981@ybl", None)
     engine.ask("haan")
     assert not tickets(engine, "FRAUD")
