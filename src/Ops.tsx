@@ -1,9 +1,40 @@
 import { post, type Act, type State, type Ticket } from './lib/api';
 
+function Complaint({ t }: { t: Ticket }) {
+  const d = t.data;
+  return (
+    <div className="mt-1 space-y-1 text-xs text-slate-700">
+      <p className="font-semibold">{d.title} · {d.count}× ({d.first} → {d.last})</p>
+      {d.note && <p className="font-semibold text-red-700">{d.note}</p>}
+      <p><b>Likely cause:</b> {d.cause}</p>
+      <p><b>Asked of Paytm:</b> {d.action}</p>
+      {d.pattern && <p><b>Pattern:</b> {d.pattern}</p>}
+      {d.impact && <p><b>Affected:</b> {d.impact}</p>}
+      <details>
+        <summary className="cursor-pointer font-semibold text-violet-800">Evidence ({d.incidents?.length})</summary>
+        <ul className="mt-1 space-y-0.5">
+          {d.incidents?.map((i) => (
+            <li key={i.ts}><span className="font-mono text-slate-400">{new Date(i.ts * 1000).toLocaleTimeString('en-GB')}</span> {i.text}</li>
+          ))}
+        </ul>
+      </details>
+      <p className="text-slate-500">{d.merchant} · {d.device} · {d.consent}</p>
+    </div>
+  );
+}
+
 const NAMES: Record<Ticket['type'], string> = {
   FRAUD: 'Fraud alert',
   TECHNICIAN: 'Technician visit',
   BANK: 'Bank delay',
+  COMPLAINT: 'Complaint from the shopkeeper',
+};
+
+const BUTTON: Record<Ticket['type'], string> = {
+  FRAUD: 'Take over',
+  TECHNICIAN: 'Dispatch technician',
+  BANK: 'Take over',
+  COMPLAINT: 'Mark fixed',
 };
 
 export function Ops({ state, act }: { state: State | null; act: Act }) {
@@ -20,15 +51,19 @@ export function Ops({ state, act }: { state: State | null; act: Act }) {
         {tickets.map((t) => (
           <article key={t.id} data-testid={`ticket-${t.type}`} className={`rounded-xl border p-3 ${t.status === 'OPEN' ? 'border-violet-300 bg-violet-50' : 'border-slate-200 opacity-60'}`}>
             <div className="flex items-center justify-between text-sm font-bold">
-              <span>{NAMES[t.type]}</span>
+              <span>{NAMES[t.type]}{t.data.ref ? ` · ${t.data.ref}` : ''}</span>
               <span className="font-mono text-[11px] text-slate-500">{t.status}</span>
             </div>
-            <p className="mt-0.5 break-all text-xs text-slate-600">
-              {[t.data.amt, t.data.payer, t.data.vpa, t.data.proof, t.data.device].filter(Boolean).join(' · ')}
-            </p>
+            {t.type === 'COMPLAINT' ? (
+              <Complaint t={t} />
+            ) : (
+              <p className="mt-0.5 break-all text-xs text-slate-600">
+                {[t.data.amt, t.data.payer, t.data.vpa, t.data.proof, t.data.device].filter(Boolean).join(' · ')}
+              </p>
+            )}
             {t.status === 'OPEN' && (
               <button type="button" className="btn mt-2 w-full" onClick={() => resolve(t.id)}>
-                {t.type === 'TECHNICIAN' ? 'Dispatch technician' : 'Take over'}
+                {BUTTON[t.type]}
               </button>
             )}
           </article>

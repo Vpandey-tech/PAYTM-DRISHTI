@@ -1,0 +1,19 @@
+# Render Blueprint: New → Blueprint → pick this repository. Keys marked sync:false are asked for once.
+services:
+  - type: web
+    name: paytm-drishti
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: DRISHTI_ACCESS_KEY   # opens the laptop dashboard: https://<your-app>.onrender.com/?key=<this>
+        generateValue: true
+      - key: DRISHTI_PHONE_KEY    # inside the phone QR shown by the dashboard's Phone button
+        generateValue: true
+      - key: SARVAM_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_OCR_MODEL
+        sync: false

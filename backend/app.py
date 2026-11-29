@@ -58,6 +58,10 @@ class Action(BaseModel):
     action: Literal["done"] = "done"
 
 
+class CareAnswer(BaseModel):
+    send: bool
+
+
 class Ack(BaseModel):
     id: str = Field(max_length=40)
     jti: str = Field(max_length=64)
@@ -117,7 +121,13 @@ LOCAL_CLIENTS = ("127.0.0.1", "::1", "testclient")
 LAPTOP_ONLY = ("/api/sim/", "/api/tickets/", "/api/phone")
 
 
-def create_app(engine: Engine | None = None, run_loop: bool = True, phone: dict[str, str] | None = None) -> FastAPI:
+def create_app(engine: Engine | None = None, run_loop: bool = True, phone: dict[str, str] | None = None,
+               hosted: dict[str, str] | None = None) -> FastAPI:
+    """phone: same-Wi-Fi pairing {host, key, url}. hosted: cloud mode {admin_key, phone_key, url}.
+
+    Local: this computer is trusted; a paired phone gets the shop's features only.
+    Hosted: nobody is trusted by address. The access key opens the dashboard, the phone key opens the phone view.
+    """
     engine = engine or Engine(str(config.DATA_DIR / "drishti.db"),
                               store.load_signing_key(config.DATA_DIR / "signing.key"))
 
@@ -149,24 +159,49 @@ def create_app(engine: Engine | None = None, run_loop: bool = True, phone: dict[
             response.headers["Cache-Control"] = "no-store"
         return response
 
+    keys = {"admin": hosted["admin_key"] if hosted else "", "phone": (hosted or {}).get("phone_key") or
+            (phone or {}).get("key", "")}
+
+    def matches(offered: str, role: str) -> bool:
+        return bool(keys[role]) and hmac.compare_digest(offered.encode(), keys[role].encode())
+
+    def role_of(request: Request) -> tuple[str | None, str | None]:
+        """(role, key to remember in a cookie)."""
+        if not hosted and request.client and request.client.host in LOCAL_CLIENTS:
+            return "admin", None
+        offered = request.query_params.get("key") or ""
+        for role in ("admin", "phone"):
+            if offered and matches(offered, role):
+                return role, offered
+            if matches(request.cookies.get(f"drishti_{role}", ""), role):
+                return role, None
+        return None, None
+
     @app.middleware("http")
-    async def paired_devices_only(request: Request, call_next):
-        """Anything that is not this computer needs the pairing key, and never reaches the demo or team controls."""
-        if request.client and request.client.host in LOCAL_CLIENTS:
-            return await call_next(request)
-        offered = request.query_params.get("key") or request.cookies.get("drishti_pair") or ""
-        if not phone or not hmac.compare_digest(offered.encode(), phone["key"].encode()):
-            return JSONResponse({"detail": "Scan the pairing code on the laptop"}, status_code=403)
-        if request.url.path.startswith(LAPTOP_ONLY):
-            return JSONResponse({"detail": "Available only on the laptop"}, status_code=403)
+    async def keyed_access(request: Request, call_next):
+        """Only the laptop (or the access key) reaches demo and team controls; the phone key reaches the shop's view."""
+        path = request.url.path
+        role, remember = role_of(request)
+        if path.startswith("/api/") and path != "/api/health":
+            if role is None:
+                return JSONResponse({"detail": "Open Drishti with your access link"}, status_code=403)
+            if role == "phone" and path.startswith(LAPTOP_ONLY):
+                return JSONResponse({"detail": "Available only on the laptop"}, status_code=403)
         response = await call_next(request)
-        response.set_cookie("drishti_pair", phone["key"], httponly=True, secure=True, samesite="strict")
+        if role and (remember or role == "phone"):
+            response.set_cookie(f"drishti_{role}", keys[role], httponly=True, secure=True, samesite="strict",
+                                max_age=30 * 86400)
         return response
 
-    hosts = ["127.0.0.1", "localhost", "testserver"] + ([] if config.HOST == "127.0.0.1" else [config.HOST])
-    if phone:
-        hosts.append(phone["host"])
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=hosts)
+    if not hosted:  # on a laptop, refuse other host names (DNS rebinding); a cloud host sits behind its own proxy
+        hosts = ["127.0.0.1", "localhost", "testserver"] + ([] if config.HOST == "127.0.0.1" else [config.HOST])
+        if phone:
+            hosts.append(phone["host"])
+        app.add_middleware(TrustedHostMiddleware, allowed_hosts=hosts)
+
+    @app.get("/api/health")
+    def health():
+        return {"ok": True}
 
     @app.exception_handler(Conflict)
     async def conflict(_: Request, exc: Conflict):
@@ -197,8 +232,8 @@ def create_app(engine: Engine | None = None, run_loop: bool = True, phone: dict[
             raise HTTPException(400, "Bad audio") from exc
         text, code = ai.transcribe(audio, body.mime)
         # In hands-free mode ordinary shop chatter must not create cases.
-        ignored = bool(text and body.hands_free
-                       and not (language.is_payment_talk(text) or language.confirms_alarm(text)))
+        ignored = bool(text and body.hands_free and not (
+            language.is_payment_talk(text) or language.confirms_alarm(text) or language.care_reply(text)))
         return {"transcript": text, "ignored": ignored,
                 "cases": engine.ask(text, code) if text and not ignored else []}
 
@@ -222,6 +257,11 @@ def create_app(engine: Engine | None = None, run_loop: bool = True, phone: dict[
     @app.post("/api/speaker-report")
     def speaker(body: Speaker):
         return {"case": engine.report_speaker(body.rrn)}
+
+    @app.post("/api/care/{complaint_id}")
+    def care_answer(complaint_id: str, body: CareAnswer):
+        engine.care_answer(complaint_id, body.send)
+        return {"ok": True}
 
     @app.post("/api/tickets/{ticket_id}")
     def ticket(ticket_id: str, body: Action):
@@ -248,7 +288,9 @@ def create_app(engine: Engine | None = None, run_loop: bool = True, phone: dict[
 
     @app.get("/api/phone")
     def phone_link():
-        return {"url": phone["url"] if phone else None}
+        if hosted:
+            return {"url": hosted["url"], "self_signed": False}
+        return {"url": phone["url"] if phone else None, "self_signed": True}
 
     @app.post("/api/sim/reset")
     def sim_reset():

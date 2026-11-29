@@ -1,10 +1,11 @@
 import { Ear, Mic, ScanLine, Square, Volume2, VolumeX } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BoxFace } from './BoxFace';
+import { CareBar, CareCard } from './Care';
 import { CaseCard } from './CaseCard';
 import { Scanner } from './Scanner';
 import { silence, unlockAudio } from './lib/audio';
-import { useDrishti, useSpokenVerdicts, type LangChoice } from './lib/useDrishti';
+import { useDrishti, useSpokenCare, useSpokenVerdicts, type LangChoice } from './lib/useDrishti';
 import { useSoundbox } from './lib/useSoundbox';
 import { useVoice } from './lib/useVoice';
 
@@ -14,12 +15,13 @@ export function Phone() {
   const [choice, setChoice] = useState<LangChoice>('auto');
   const [voiceOn, setVoiceOn] = useState(true);
   const [scanning, setScanning] = useState(false);
-  const { state, offline, notice, act } = useDrishti(choice);
+  const { state, offline, locked, notice, act } = useDrishti(choice);
   const box = useSoundbox(powered, state?.lang ?? 'hi');
   const voice = useVoice(act);
   const opened = useRef('');
   const current = state?.cases[0];
   useSpokenVerdicts(state, powered && box.active && voiceOn);
+  useSpokenCare(state, powered && box.active && voiceOn);
   const closeScanner = useCallback(() => setScanning(false), []);
 
   // No payment arrived: open the camera by itself so the standee is checked on the very first silent sale.
@@ -29,6 +31,14 @@ export function Phone() {
       setScanning(true);
     }
   }, [powered, current?.id, current?.code]);
+
+  if (locked) {
+    return (
+      <div className="flex min-h-dvh items-center justify-center bg-navy p-8 text-center text-lg text-white">
+        लैपटॉप पर दिख रहा क्यू आर कोड फिर से स्कैन करें।
+      </div>
+    );
+  }
 
   if (!powered) {
     return (
@@ -59,7 +69,9 @@ export function Phone() {
       </header>
       {offline && <p role="alert" className="rounded-lg bg-red-600 px-3 py-1.5 text-center text-sm font-semibold text-white">कनेक्शन टूट गया है। इस स्क्रीन पर भरोसा न करें।</p>}
       <BoxFace box={box} />
+      <CareBar state={state} compact />
       <main className="min-h-0 flex-1 space-y-2 overflow-y-auto">
+        <CareCard state={state} act={act} />
         {current ? (
           <CaseCard c={current} lang={state!.lang} act={act} onScan={() => setScanning(true)} />
         ) : (

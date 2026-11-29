@@ -125,6 +125,38 @@ STEPS: dict[str, str] = {
 }
 
 
+# The care agent's few sentences: a question when a problem repeats, then short news about the complaint.
+CARE: dict[str, tuple[str, str, str, str]] = {
+    "ASK_SOUNDBOX": ("Repeated problem: silent Soundbox",
+                     "Your Soundbox went silent {count} times this week. Shall I send Paytm a complaint with the details?",
+                     "आपका साउंडबॉक्स इस हफ़्ते {count} बार चुप रहा। क्या पेटीएम को शिकायत भेज दूँ? बोलिए, भेजो या बाद में।",
+                     "तुमचा साउंडबॉक्स या आठवड्यात {count} वेळा शांत राहिला. पेटीएमला तक्रार पाठवू का? म्हणा, पाठवा किंवा नंतर."),
+    "ASK_BANK": ("Repeated problem: payments stuck at the bank",
+                 "{count} payments got stuck at the bank this week. Shall I send Paytm a complaint with the details?",
+                 "इस हफ़्ते {count} पेमेंट बैंक में अटके। क्या पेटीएम को शिकायत भेज दूँ? बोलिए, भेजो या बाद में।",
+                 "या आठवड्यात {count} पेमेंट बँकेत अडकले. पेटीएमला तक्रार पाठवू का? म्हणा, पाठवा किंवा नंतर."),
+    "ASK_QR": ("Repeated problem: fake QR at your shop",
+               "A fake QR was found at your shop {count} times this week. Shall I ask Paytm for a fraud check and a safer standee?",
+               "इस हफ़्ते आपकी दुकान पर {count} बार नकली क्यू आर मिला। क्या पेटीएम को शिकायत भेज दूँ? बोलिए, भेजो या बाद में।",
+               "या आठवड्यात तुमच्या दुकानात {count} वेळा बनावट क्यू आर सापडला. पेटीएमला तक्रार पाठवू का? म्हणा, पाठवा किंवा नंतर."),
+    "FILED": ("Complaint sent to Paytm", "Complaint …{ref} sent with all the details. I will keep watching.",
+              "शिकायत भेज दी। मैं नज़र रखूँगी।", "तक्रार पाठवली. मी लक्ष ठेवेन."),
+    "VERIFYING": ("Paytm says it is fixed", "Paytm marked complaint …{ref} fixed. I am checking that it does not come back.",
+                  "पेटीएम ने समस्या ठीक की है। मैं जाँच रही हूँ।", "पेटीएमने समस्या दुरुस्त केली. मी तपासत आहे."),
+    "FIXED": ("Fix confirmed", "No repeat since Paytm's fix. Complaint …{ref} is closed.",
+              "समस्या ठीक हो गई। शिकायत बंद।", "समस्या सुटली. तक्रार बंद."),
+    "REOPENED": ("Problem came back", "It happened again after the fix, so I re-opened complaint …{ref}. Nothing for you to do.",
+                 "समस्या फिर आई। मैंने शिकायत दोबारा खोल दी है।", "समस्या पुन्हा आली. मी तक्रार पुन्हा उघडली आहे."),
+}
+
+
+def render_care(code: str, data: dict[str, Any], lang: str) -> dict[str, str]:
+    title, english, hindi, marathi = CARE[code]
+    values = _Blank(data)
+    return {"title": title, "message": (marathi if lang == "mr" else hindi).format_map(values),
+            "message_en": english.format_map(values)}
+
+
 class _Blank(dict):
     def __missing__(self, key: str) -> str:
         return "—"

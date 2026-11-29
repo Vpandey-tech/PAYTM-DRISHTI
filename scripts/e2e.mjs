@@ -125,10 +125,28 @@ try {
     assert.equal(await page.getByTestId('attacks').getByText('Blocked').count(), 5);
     await shot('7-attacks-blocked');
 
+    // 9. Third silent box this week: Drishti asks once, sends nothing without a yes, then checks Paytm's fix
+    const before = spoken.length;
+    await click('Stuck');
+    await click(/payment succeeds/);
+    await page.getByTestId('care-ask').waitFor({ timeout: 40000 });
+    assert.equal((await state()).tickets.filter((t) => t.type === 'COMPLAINT').length, 0, 'sent without consent');
+    await page.waitForTimeout(3000);
+    const questions = spoken.slice(before).filter((s) => s.text.includes('शिकायत भेज दूँ'));
+    assert.equal(questions.length, 1, 'the question must be spoken exactly once');
+    await shot('8-care-question');
+    await page.getByTestId('care-ask').getByRole('button', { name: /Send/ }).click();
+    await page.getByTestId('ticket-COMPLAINT').getByText('Likely cause', { exact: false }).waitFor();
+    await page.locator('[data-testid=care-update][data-code="FILED"]').waitFor();
+    await shot('9-complaint-filed');
+    await page.getByTestId('ticket-COMPLAINT').getByRole('button', { name: 'Mark fixed' }).click();
+    await page.locator('[data-testid=care-update][data-code="VERIFYING"]').waitFor();
+    await page.getByTestId('care-bar').getByText('checking fix', { exact: false }).waitFor();
+
     const end = await state();
     assert.equal(end.stats.false, 0);
     assert.equal(end.stats.audit_ok, true);
-    assert.equal(end.stats.announced, 4, 'each settled payment announced exactly once');
+    assert.equal(end.stats.announced, 5, 'each settled payment announced exactly once');
     console.log(`run ${run}/${runs} passed in ${((Date.now() - started) / 1000).toFixed(1)}s`);
   }
 

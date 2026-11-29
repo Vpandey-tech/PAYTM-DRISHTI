@@ -13,7 +13,7 @@ from typing import Any, Callable
 
 from nacl.signing import SigningKey
 
-from backend import config, language, ledger, messages, rules, store
+from backend import care, config, language, ledger, messages, rules, store
 from backend.messages import clock as fmt_time, mask, rupees
 
 DELIVERY_STATES = ("SENT", "REPAIRING", "RESENT")
@@ -264,6 +264,7 @@ class Engine:
                 "SELECT * FROM cases WHERE command_id IS NOT NULL "
                 "AND state IN ('SENT','REPAIRING','RESENT','ESCALATED')").fetchall():
             self._tick_delivery(case)
+        care.tick(self.conn, self.now(), self._quiet())
 
     def _acked(self, case) -> bool:
         column, kind = ("rrn", "CHIME") if case["kind"] == "delivery" else ("scan_id", "SIREN")
@@ -276,6 +277,8 @@ class Engine:
         data = json.loads(case["data"])
         if self._acked(case):
             self._step(case["id"], "CONFIRMED")
+            care.outcome(self.conn, "SOUNDBOX", case["id"],
+                         f"fixed by Drishti in {now - case['created_ts']:.0f}s (remote reset and resend)")
             self._update(case["id"], state="DONE", code="ANNOUNCED" if chime else "SIREN_ON",
                          verdict="GIVE" if chime else "HOLD", visible=case["visible"])
             self._close_tickets("TECHNICIAN", config.DEVICE_ID)
@@ -292,6 +295,10 @@ class Engine:
                 self._step(case["id"], "BOX_ALIVE", age=f"{age:.1f}")
             else:
                 self._step(case["id"], "BOX_GONE", age=f"{age:.0f}s ago" if age < 86400 else "never")
+            pay = self._payment(case["ref"]) if chime else None
+            care.record(self.conn, now, "SOUNDBOX", case["id"], kind="stuck" if age <= config.BOX_ALIVE else "offline",
+                        amt=data.get("amt"), paise=pay["amount_paise"] if pay else 0,
+                        **({} if chime else {"for": "alarm"}))
             self._supersede(case["command_id"])  # only a freshly signed command is accepted after the repair
             self.conn.execute("UPDATE device SET reset_wanted=reset_wanted+1 WHERE id=?", (config.DEVICE_ID,))
             data["reset_epoch"] = self._device()["reset_wanted"]
@@ -334,6 +341,7 @@ class Engine:
         self._update(case["id"], state="ESCALATED", code="BOX_DEAD" if chime else "SIREN_FAILED",
                      verdict="HUMAN" if chime else "HOLD", data=data, visible=1)
         self._ticket("TECHNICIAN", config.DEVICE_ID, case["id"], device=config.DEVICE_ID, amt=data.get("amt"))
+        care.outcome(self.conn, "SOUNDBOX", case["id"], "box did not come back; technician ticket opened")
 
     def _tick_bank(self, case) -> None:
         now, rrn = self.now(), case["ref"]
@@ -343,6 +351,7 @@ class Engine:
                 "UPDATE payments SET status='SETTLED', settled_ts=? WHERE rrn=? AND status='DEEMED_APPROVED'",
                 (now, rrn)).rowcount
             if won:
+                care.outcome(self.conn, "BANK", rrn, f"cleared after {(now - case['created_ts']) / 60:.1f} min")
                 self._step(case["id"], "BANK_OK")
                 self._update(case["id"], state="DONE", code="BANK_CLEARED", verdict="GIVE")
                 self._close_tickets("BANK", rrn)
@@ -351,13 +360,30 @@ class Engine:
             won = self.conn.execute(
                 "UPDATE payments SET status='FAILED' WHERE rrn=? AND status='DEEMED_APPROVED'", (rrn,)).rowcount
             if won:
+                self._bank_incident(case, "failed")
+                care.outcome(self.conn, "BANK", rrn, "failed after waiting at the bank")
                 self._step(case["id"], "BANK_FAIL")
                 self._update(case["id"], state="DONE", code="FAILED", verdict="HOLD")
                 self._close_tickets("BANK", rrn)
         elif case["state"] == "WATCHING" and now >= case["deadline"]:
             self._step(case["id"], "BANK_LATE", secs=int(config.BANK_TIMEOUT))
+            self._bank_incident(case, "late")
             self._update(case["id"], state="OVERDUE", code="BANK_OVERDUE", verdict="HUMAN")
             self._ticket("BANK", rrn, case["id"], **json.loads(case["data"]))
+
+    def _bank_incident(self, case, kind: str) -> None:
+        pay = self._payment(case["ref"])
+        care.record(self.conn, self.now(), "BANK", case["ref"], kind=kind, amt=rupees(pay["amount_paise"]),
+                    paise=pay["amount_paise"], last4=case["ref"][-4:], secs=int(config.BANK_TIMEOUT))
+
+    def _quiet(self) -> bool:
+        """No customer is being served: nothing in flight and nothing on screen changed just now."""
+        now = self.now()
+        busy = self._one(
+            "SELECT 1 FROM cases WHERE (state IN ('SENT','REPAIRING','RESENT','WATCHING')) "
+            "OR (state='CONFIRM' AND updated_ts>?) OR (visible=1 AND updated_ts>?) LIMIT 1",
+            now - config.SCAN_TTL, now - config.CARE_QUIET)
+        return busy is None
 
     # ------------------------------------------------------------------ the shopkeeper
     def _say(self, code: str, verdict: str, data: dict[str, Any], asked: str, result: str) -> str:
@@ -376,6 +402,11 @@ class Engine:
             if waiting:
                 return [self.confirm_fake_qr(waiting["ref"])]
         claims = language.parse(text)
+        reply = language.care_reply(text)
+        if reply and not any(c.amount_paise for c in claims) and \
+                self._one("SELECT 1 FROM complaints WHERE state='ASKING'"):
+            care.answer(self.conn, self.now(), None, reply == "send", "voice")
+            return []
         digits = language.digits_only_reply(text)
         if digits:
             pending = self._one("SELECT * FROM cases WHERE code='WHICH_ONE' AND updated_ts>=? ORDER BY rev DESC LIMIT 1",
@@ -442,6 +473,8 @@ class Engine:
             raise Conflict("The box has not confirmed this payment")
         case_id = self._case_for("delivery", rrn)["id"]
         self._step(case_id, "SPEAKER")
+        care.record(self.conn, self.now(), "SOUNDBOX", f"speaker:{rrn}", kind="speaker",
+                    amt=rupees(pay["amount_paise"]), paise=pay["amount_paise"])
         self._update(case_id, state="DONE", code="SPEAKER_REPORTED", verdict="HUMAN", visible=1)
         self._ticket("TECHNICIAN", f"speaker:{config.DEVICE_ID}", case_id, device=config.DEVICE_ID,
                      amt=rupees(pay["amount_paise"]), proof="speaker not audible")
@@ -491,6 +524,7 @@ class Engine:
                      data={"vpa": scan["vpa"], "scan_id": scan_id})
         self._track(case["id"], command, config.ACK_TIMEOUT)
         self._ticket("FRAUD", scan["vpa"], case["id"], vpa=scan["vpa"], name=scan["name"], proof="standee scan")
+        care.record(self.conn, now, "QR", scan_id, kind="fake_qr", vpa=scan["vpa"])
         self._step(case["id"], "PUSHED")
         return case["id"]
 
@@ -516,6 +550,15 @@ class Engine:
             raise Conflict("This ticket is already closed")
         self.conn.execute("UPDATE tickets SET status='DONE' WHERE id=?", (ticket_id,))
         store.audit(self.conn, self.now(), "TICKET", ticket_id=ticket_id, action="done")
+        if ticket["type"] == "COMPLAINT":
+            care.paytm_fixed(self.conn, self.now(), ticket["ref"])
+
+    @atomic
+    def care_answer(self, complaint_id: str, send: bool) -> None:
+        try:
+            care.answer(self.conn, self.now(), complaint_id, send, "tap")
+        except LookupError as exc:
+            raise Conflict(str(exc)) from exc
 
     # ------------------------------------------------------------------ screen
     @atomic
@@ -538,6 +581,9 @@ class Engine:
             "SELECT COUNT(*) AS c FROM commands c LEFT JOIN payments p ON p.rrn=c.rrn WHERE c.kind='CHIME' AND "
             "c.status='ACKED' AND (p.rrn IS NULL OR p.status<>'SETTLED' OR p.payee_vpa<>?)", config.BOUND_VPA)["c"]
         return {
+            "now": self.now(),
+            "care": care.view(self.conn, self.now(), lang),
+            "box_seen": round(self._box_age(), 1) if device["box_seen"] else None,
             "merchant": {"name": config.MERCHANT_NAME, "vpa": config.BOUND_VPA, "device": config.DEVICE_ID},
             "lang": lang,
             "box_online": device["sim_mode"] != "off" and self._box_age() <= config.BOX_ALIVE,

@@ -21,14 +21,42 @@ export interface Case {
   };
 }
 
+export interface Evidence {
+  problem: string;
+  title: string;
+  count: number;
+  first: string | null;
+  last: string | null;
+  incidents: { ts: number; text: string }[];
+  cause: string;
+  action: string;
+  pattern: string | null;
+  impact: string | null;
+  device: string;
+  merchant: string;
+  ref?: string;
+  consent?: string;
+  note?: string | null;
+}
+
 export interface Ticket {
   id: string;
-  type: 'FRAUD' | 'TECHNICIAN' | 'BANK';
+  type: 'FRAUD' | 'TECHNICIAN' | 'BANK' | 'COMPLAINT';
   status: 'OPEN' | 'DONE';
-  data: { amt?: string; payer?: string; vpa?: string; proof?: string; device?: string };
+  created_ts: number;
+  data: { amt?: string; payer?: string; vpa?: string; proof?: string; device?: string } & Partial<Evidence>;
+}
+
+export interface Care {
+  watch: { problem: string; label: string; count: number; threshold: number; state: string; ref: string | null; verify_left: number | null }[];
+  ask: { id: string; ts: number; problem: string; count: number; evidence: Evidence; title: string; message: string; message_en: string } | null;
+  update: { id: string; code: string; ts: number; ref: string; problem: string; title: string; message: string; message_en: string } | null;
 }
 
 export interface State {
+  now: number;
+  care: Care;
+  box_seen: number | null;
   merchant: { name: string; vpa: string; device: string };
   lang: 'hi' | 'mr';
   box_online: boolean;

@@ -233,3 +233,18 @@ def confirms_alarm(text: str) -> bool:
     order = re.search(_clean(r"बजाओ|बजा\s*दो|बजाइए|वाजवा|चालू|हाँ|हां|होय|\b(?:bajao|baja|bajado|vajva|chalu|haan|han|yes|hoy)\b"), t)
     return bool(alarm and order)
 
+
+
+def care_reply(text: str) -> str | None:
+    """The answer to "shall I send Paytm a complaint?": "send", "later" or None.
+
+    Needs a clear verb. "box nahi bola" is not a "no", so a bare नहीं never counts.
+    """
+    t = _clean(text)
+    if len(t.split()) > 8:
+        return None
+    later = re.search(_clean(r"बाद\s*में|अभी\s*नहीं|मत\s*भेज|नहीं\s*भेज|नंतर|नको|पाठवू\s*नका|\b(?:baad\s*mein?|later|abhi\s*nahi|mat\s*bhej\w*|nako|nantar)\b"), t)
+    if later:
+        return "later"
+    send = re.search(_clean(r"भेजो|भेज\s*दो|भेज\s*दीजिए|भेजिए|पाठवा|पाठव|\b(?:bhejo|bhej\s*do|bhejiye|send|pathva)\b"), t)
+    return "send" if send else None

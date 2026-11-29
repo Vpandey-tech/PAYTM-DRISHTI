@@ -21,8 +21,14 @@ def _load_dotenv() -> None:
 _load_dotenv()
 
 DATA_DIR = Path(os.getenv("DRISHTI_DATA_DIR", str(ROOT / "local_data")))
-HOST = os.getenv("DRISHTI_HOST", "127.0.0.1")
-PORT = int(os.getenv("DRISHTI_PORT", "8000"))
+
+# Hosted (Render or any cloud): one public HTTPS address, every visitor needs a key.
+HOSTED = os.getenv("DRISHTI_HOSTED") == "1" or bool(os.getenv("RENDER"))
+HOST = os.getenv("DRISHTI_HOST", "0.0.0.0" if HOSTED else "127.0.0.1")
+PORT = int(os.getenv("PORT") or os.getenv("DRISHTI_PORT") or "8000") if HOSTED else int(os.getenv("DRISHTI_PORT", "8000"))
+PUBLIC_URL = (os.getenv("DRISHTI_PUBLIC_URL") or os.getenv("RENDER_EXTERNAL_URL") or "").rstrip("/")
+ACCESS_KEY = os.getenv("DRISHTI_ACCESS_KEY", "").strip()   # the laptop dashboard (demo and team controls)
+PHONE_KEY = os.getenv("DRISHTI_PHONE_KEY", "").strip()     # the shopkeeper's phone
 
 MERCHANT_ID = "M_RAMESH_01"
 MERCHANT_NAME = "Ramesh Kirana & General Store"
@@ -41,6 +47,16 @@ SIREN_COOLDOWN = 30.0
 SCAN_TTL = 120.0
 ASK_MEMORY = 120.0      # how long a "which payment?" question stays open
 MAX_PAISE = 10_000_000_00
+
+# Care agent: repeated problems become a complaint, only with the shopkeeper's yes.
+CARE_WINDOW = 7 * 86400          # look back one week
+CARE_SOUNDBOX_REPEATS = 3        # silent-box incidents in the window before asking
+CARE_BANK_REPEATS = 2            # stuck or failed bank payments
+CARE_QR_REPEATS = 2              # confirmed fake QR stickers
+CARE_QUIET = 8.0                 # ask only after this long with no customer being served
+CARE_ASK_TTL = 600.0             # an unanswered question is dropped (nothing is sent)
+CARE_SNOOZE = 86400.0            # "later" means not again for a day, and only with new evidence
+CARE_VERIFY = float(os.getenv("DRISHTI_CARE_VERIFY", "120"))  # watch after Paytm's fix; 7 days in production
 
 
 def sarvam_key() -> str:

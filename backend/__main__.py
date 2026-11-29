@@ -23,10 +23,30 @@ def prepare_voice() -> None:
         ai.speak("सावधान! बनावट क्यू आर." if lang == "mr" else "सावधान! नकली क्यू आर।", lang)
         for code, amount in demo:
             ai.speak(messages.render_case(code, {"amt": amount} if amount else {}, lang)["message"], lang)
+        for code, count in (("ASK_SOUNDBOX", 3), ("ASK_BANK", 2), ("ASK_QR", 2), ("FILED", 0)):
+            ai.speak(messages.render_care(code, {"count": count}, lang)["message"], lang)
     logging.getLogger("drishti").info("demo voice is ready")
 
 
+def hosted_access() -> dict[str, str]:
+    import secrets
+
+    admin = config.ACCESS_KEY or secrets.token_urlsafe(18)
+    phone_key = config.PHONE_KEY or secrets.token_urlsafe(18)
+    base = config.PUBLIC_URL or f"http://localhost:{config.PORT}"
+    if not config.ACCESS_KEY:
+        logging.getLogger("drishti").warning("DRISHTI_ACCESS_KEY is not set; a temporary one was made: %s/?key=%s",
+                                             base, admin)
+    return {"admin_key": admin, "phone_key": phone_key, "url": f"{base}/?view=phone&key={phone_key}"}
+
+
 async def serve(phone: bool) -> None:
+    if config.HOSTED:
+        app = create_app(hosted=hosted_access())
+        print(f"Paytm Drishti (hosted) listening on port {config.PORT}", flush=True)
+        await uvicorn.Server(uvicorn.Config(app, host=config.HOST, port=config.PORT, log_level="warning",
+                                            proxy_headers=True, forwarded_allow_ips="*")).serve()
+        return
     link = None
     if phone:
         from backend import network

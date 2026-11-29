@@ -1,0 +1,12 @@
+.git
+.env
+.env.*
+!.env.example
+.claude
+node_modules
+dist
+local_data
+screenshots
+backend/audio_cache
+**/__pycache__
+.pytest_cache

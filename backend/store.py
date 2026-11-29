@@ -38,18 +38,30 @@ CREATE TABLE IF NOT EXISTS steps (
   id INTEGER PRIMARY KEY AUTOINCREMENT, case_id TEXT NOT NULL, ts REAL NOT NULL, code TEXT NOT NULL,
   data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS tickets (
-  id TEXT PRIMARY KEY, type TEXT NOT NULL CHECK (type IN ('FRAUD','TECHNICIAN','BANK')),
+  id TEXT PRIMARY KEY, type TEXT NOT NULL CHECK (type IN ('FRAUD','TECHNICIAN','BANK','COMPLAINT')),
   ref TEXT NOT NULL, status TEXT NOT NULL CHECK (status IN ('OPEN','DONE')),
   data TEXT NOT NULL, created_ts REAL NOT NULL);
 CREATE UNIQUE INDEX IF NOT EXISTS one_open_ticket ON tickets(type, ref) WHERE status='OPEN';
 CREATE TABLE IF NOT EXISTS scans (
   id TEXT PRIMARY KEY, vpa TEXT NOT NULL, name TEXT, created_ts REAL NOT NULL, confirmed_ts REAL);
+CREATE TABLE IF NOT EXISTS incidents (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, problem TEXT NOT NULL CHECK (problem IN ('SOUNDBOX','BANK','QR')),
+  ref TEXT NOT NULL, ts REAL NOT NULL, data TEXT NOT NULL, complaint_id TEXT, UNIQUE (problem, ref));
+CREATE TABLE IF NOT EXISTS complaints (
+  id TEXT PRIMARY KEY, ref TEXT NOT NULL, problem TEXT NOT NULL,
+  state TEXT NOT NULL CHECK (state IN ('ASKING','SNOOZED','FILED','VERIFYING','FIXED')),
+  count INTEGER NOT NULL, asked_ts REAL NOT NULL, answered_ts REAL, filed_ts REAL, fixed_ts REAL,
+  verify_until REAL, snooze_until REAL, reopened INTEGER NOT NULL DEFAULT 0, outcome TEXT,
+  updated_ts REAL NOT NULL, data TEXT NOT NULL);
+CREATE UNIQUE INDEX IF NOT EXISTS one_active_complaint ON complaints(problem)
+  WHERE state IN ('ASKING','FILED','VERIFYING');
 CREATE TABLE IF NOT EXISTS audit (
   seq INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL NOT NULL, event TEXT NOT NULL, data TEXT NOT NULL,
   prev TEXT NOT NULL, hash TEXT NOT NULL);
 """
 
-TABLES = ("device", "payments", "commands", "cases", "steps", "tickets", "scans", "audit")
+TABLES = ("device", "payments", "commands", "cases", "steps", "tickets", "scans", "incidents", "complaints", "audit")
+VERSION = 3  # raise when the schema changes; an older demo database is then started fresh
 
 
 def new_id(prefix: str) -> str:
@@ -63,15 +75,11 @@ def connect(path: str) -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA busy_timeout=5000")
-    old = conn.execute("SELECT sql FROM sqlite_master WHERE name='payments'").fetchone()
-    if old and "RISK_HOLD" in old["sql"]:  # created by a version that had a risk hold
+    if conn.execute("PRAGMA user_version").fetchone()[0] < VERSION:
+        # Demo data from an older version: start fresh instead of guessing at a migration.
         conn.executescript("".join(f"DROP TABLE IF EXISTS {t};" for t in TABLES))
     conn.executescript(SCHEMA)
-    columns = {row["name"] for row in conn.execute("PRAGMA table_info(device)")}
-    for name, definition in (("lang", "TEXT NOT NULL DEFAULT 'hi'"), ("sim_mode", "TEXT NOT NULL DEFAULT 'ok'"),
-                             ("stale_since", "INTEGER NOT NULL DEFAULT 0"), ("attack", "TEXT")):
-        if name not in columns:  # a database created by an earlier version
-            conn.execute(f"ALTER TABLE device ADD COLUMN {name} {definition}")
+    conn.execute(f"PRAGMA user_version={VERSION}")
     return conn
 
 

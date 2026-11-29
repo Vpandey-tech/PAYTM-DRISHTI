@@ -8,15 +8,16 @@ import { Phone } from './Phone';
 import { Scanner } from './Scanner';
 import { post } from './lib/api';
 import { silence, unlockAudio } from './lib/audio';
-import { useDrishti, useSpokenVerdicts, type LangChoice } from './lib/useDrishti';
+import { useDrishti, useSpokenCare, useSpokenVerdicts, type LangChoice } from './lib/useDrishti';
 import { formatPaise, useSoundbox } from './lib/useSoundbox';
 
 function PhonePairing({ onClose }: { onClose: (available: boolean) => void }) {
-  const [link, setLink] = useState<{ url: string; image: string } | null | undefined>(undefined);
+  const [link, setLink] = useState<{ url: string; image: string; selfSigned: boolean } | null | undefined>(undefined);
   useEffect(() => {
     void fetch('/api/phone')
       .then((r) => r.json())
-      .then(async ({ url }) => setLink(url ? { url, image: await QRCode.toDataURL(url, { width: 260, margin: 1 }) } : null))
+      .then(async ({ url, self_signed }) =>
+        setLink(url ? { url, selfSigned: self_signed, image: await QRCode.toDataURL(url, { width: 260, margin: 1 }) } : null))
       .catch(() => setLink(null));
   }, []);
   return (
@@ -27,7 +28,11 @@ function PhonePairing({ onClose }: { onClose: (available: boolean) => void }) {
           <>
             <img src={link.image} alt="Pairing QR code" className="mx-auto" />
             <p className="break-all font-mono text-[11px] text-slate-500">{link.url}</p>
-            <p className="text-sm text-slate-600">Same Wi-Fi or hotspot. Scan with the phone camera, choose <b>Advanced → Proceed</b> on the warning, then tap the button.</p>
+            <p className="text-sm text-slate-600">
+              {link.selfSigned
+                ? <>Same Wi-Fi or hotspot. Scan with the phone camera, choose <b>Advanced → Proceed</b> on the warning, then tap the button.</>
+                : <>Scan with the phone camera (any network), then tap the button. Keep this code private: it opens the shop's view.</>}
+            </p>
           </>
         )}
         {link === null && (
@@ -47,9 +52,10 @@ function Dashboard() {
   const [voiceOn, setVoiceOn] = useState(true);
   const [scanning, setScanning] = useState(false);
   const [customer, setCustomer] = useState<CustomerPhone | null>(null);
-  const { state, offline, notice, act } = useDrishti(choice);
+  const { state, offline, locked, notice, act } = useDrishti(choice);
   const box = useSoundbox(speaker === 'here', state?.lang ?? 'hi');
   useSpokenVerdicts(state, speaker === 'here' && box.active && voiceOn);
+  useSpokenCare(state, speaker === 'here' && box.active && voiceOn);
   const closeScanner = useCallback(() => setScanning(false), []);
 
   const reset = () =>
@@ -59,6 +65,17 @@ function Dashboard() {
       setCustomer(null);
       await post('/api/sim/reset');
     });
+
+  if (locked) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-100 p-6">
+        <div className="max-w-md rounded-3xl bg-white p-8 text-center shadow-xl">
+          <p className="font-display text-2xl font-extrabold text-navy">Paytm Drishti</p>
+          <p className="mt-2 text-slate-600">Open this page with your access link: the address followed by <code className="rounded bg-slate-100 px-1">/?key=</code> and your <b>DRISHTI_ACCESS_KEY</b>.</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex min-h-screen flex-col lg:h-screen">

@@ -18,8 +18,9 @@
 | 1:20 | **₹450 to a fake QR sticker**. Tap mic: "पाँच सौ रुपये आए, बॉक्स नहीं बोला" | "No payment. Drishti opens the camera itself." Show the printed sticker. |
 | 1:45 | Tap mic: "हाँ, अलार्म बजाओ" | "Siren, and the Paytm fraud team has the case. Caught on the first victim." |
 | 2:05 | **Powered off**, then **₹450 payment succeeds** | Talk for 12 seconds. "It cannot fix dead hardware, so it says goods are safe to give and calls a technician." |
-| 2:30 | **Working**, then **Try to cheat the Soundbox** | "Edited, forged, redirected, late and replayed commands: all refused." |
-| 2:50 | Point at the counter | "Zero announcements without settled money." |
+| 2:20 | **Stuck**, then **₹450 payment succeeds**; wait about 10 seconds | "Third silent box this week. Drishti waits until no customer is at the counter, asks once, and shows what Paytm will get." Say **"हाँ, भेजो"**. Show the complaint in the Paytm panel, click **Mark fixed**: "It does not trust 'fixed'; it keeps watching." |
+| 2:45 | **Working**, then **Try to cheat the Soundbox** | "Edited, forged, redirected, late and replayed commands: all refused." |
+| 3:00 | Point at the counter | "Zero announcements without settled money." |
 
 The amount spoken in the mic line must have **no** recent matching payment (use 500), so Drishti finds nothing.
 
@@ -33,6 +34,8 @@ The amount spoken in the mic line must have **no** recent matching payment (use 
 | Internet drops | Typing, QR scanning and the recorded demo voice keep working; speaking to Drishti does not |
 
 ## Likely questions
+
+- **Won't it spam the shopkeeper?** One question at a time, only when the counter is quiet, spoken once; "later" means a day and new evidence; silence sends nothing.
 
 - **Where is the AI?** Hindi and Marathi speech, language detection, receipt reading, and an agent loop that acts and verifies unasked. Money decisions are fixed rules on purpose.
 - **Is this real Paytm data?** No. Ledger, bank, box and remote reset are simulated.

@@ -1,5 +1,6 @@
 import { Camera, Ear, Mic, ScanLine, Send, Square } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { CareBar, CareCard } from './Care';
 import { CaseCard, TONE } from './CaseCard';
 import { post, type Act, type State } from './lib/api';
 import { scanSample, sendImage } from './lib/images';
@@ -34,6 +35,7 @@ export function Drishti({ state, act, onScan }: { state: State | null; act: Act;
 
   return (
     <section aria-label="Drishti" className="panel min-w-0">
+      <CareBar state={state} />
       <form onSubmit={submit} className="flex gap-2">
         <button
           type="button"
@@ -91,6 +93,8 @@ export function Drishti({ state, act, onScan }: { state: State | null; act: Act;
         {voice.heard && <span data-testid="heard" className="text-xs text-slate-500">{voice.heard}</span>}
       </div>
 
+      <CareCard state={state} act={act} />
+
       {!current ? (
         <div className="flex flex-1 flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 p-8 text-center">
           <p className="font-display text-2xl font-bold text-navy">दृष्टि आपके पेमेंट पर नज़र रख रही है</p>
@@ -103,9 +107,9 @@ export function Drishti({ state, act, onScan }: { state: State | null; act: Act;
       )}
 
       {current && (
-        <div className="flex min-h-0 flex-1 flex-col">
+        <div className="flex min-h-20 flex-1 flex-col">
           <p className="label">What Drishti did</p>
-          <ol ref={timeline} data-testid="timeline" className="min-h-24 flex-1 space-y-1 overflow-y-auto pr-1">
+          <ol ref={timeline} data-testid="timeline" className="min-h-0 flex-1 space-y-1 overflow-y-auto pr-1">
             {current.steps.map((s) => (
               <li key={s.id} className="flex gap-3 text-sm">
                 <time className="shrink-0 font-mono text-xs leading-5 text-slate-400">

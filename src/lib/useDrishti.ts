@@ -12,6 +12,7 @@ export function useDrishti(choice: LangChoice) {
   const [state, setState] = useState<State | null>(null);
   const [offline, setOffline] = useState(false);
   const [notice, setNotice] = useState('');
+  const [locked, setLocked] = useState(false);
   const refresh = useRef<() => void>(() => {});
 
   useEffect(() => {
@@ -23,6 +24,7 @@ export function useDrishti(choice: LangChoice) {
       const mine = ++sequence;
       try {
         const reply = await fetch(`/api/state?lang=${choice}`, { signal: AbortSignal.timeout(5000) });
+        if (reply.status === 403 && !stopped) setLocked(true);
         if (!reply.ok) throw new Error();
         const next = (await reply.json()) as State;
         if (!stopped && mine === sequence) {
@@ -58,7 +60,7 @@ export function useDrishti(choice: LangChoice) {
     return () => window.clearTimeout(timer);
   }, [notice]);
 
-  return { state, offline, notice, act };
+  return { state, offline: offline && !locked, locked, notice, act };
 }
 
 /**
@@ -83,4 +85,26 @@ export function useSpokenVerdicts(state: State | null, enabled: boolean) {
     last.current = { verdict, asked: Math.max(asked, last.current.asked) };
     if (enabled && (questioned || (changed && !BOX_SPEAKS.has(top.code)))) say(top.message, state.lang);
   }, [enabled, verdict, asked]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
+/**
+ * Speak the care agent's question once when it appears, and confirm once when a complaint is sent.
+ * Everything else about complaints is shown quietly, so the shopkeeper is never nagged.
+ */
+export function useSpokenCare(state: State | null, enabled: boolean) {
+  const said = useRef(new Set<string>());
+  const ask = state?.care.ask;
+  const update = state?.care.update;
+  useEffect(() => {
+    if (!state) return;
+    const fresh = (ts: number) => state.now - ts < 20; // never replay old news after a reload
+    if (ask && !said.current.has(ask.id)) {
+      said.current.add(ask.id);
+      if (enabled && fresh(ask.ts)) say(ask.message, state.lang);
+    }
+    if (update?.code === 'FILED' && !said.current.has(update.id)) {
+      said.current.add(update.id);
+      if (enabled && fresh(update.ts)) say(update.message, state.lang);
+    }
+  }, [enabled, ask?.id, update?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 }
