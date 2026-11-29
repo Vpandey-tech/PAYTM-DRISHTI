@@ -83,7 +83,7 @@ export function Drishti({ state, act, onScan }: { state: State | null; act: Act;
           onClick={() => voice.setHandsFree(!voice.handsFree)}
           className={`chip flex items-center gap-1 ${voice.handsFree ? '!border-emerald-600 !bg-emerald-600 !text-white' : ''}`}
         >
-          <Ear className="size-3.5" /> {voice.handsFree ? 'सुन रही हूँ · hands-free on' : 'Hands-free'}
+          <Ear className="size-3.5" /> {voice.handsFree ? 'सुन रहा हूँ · hands-free on' : 'Hands-free'}
         </button>
         {SAMPLES.map((s) => (
           <button key={s} type="button" className="chip" onClick={() => ask(s)}>{s}</button>
@@ -97,7 +97,7 @@ export function Drishti({ state, act, onScan }: { state: State | null; act: Act;
 
       {!current ? (
         <div className="flex flex-1 flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 p-8 text-center">
-          <p className="font-display text-2xl font-bold text-navy">दृष्टि आपके पेमेंट पर नज़र रख रही है</p>
+          <p className="font-display text-2xl font-bold text-navy">आपके पेमेंट पर दृष्टि की नज़र है</p>
           <p className="mt-2 max-w-md text-slate-500">
             If the Soundbox stays silent, Drishti notices, fixes it and says whether to hand over the goods.
           </p>

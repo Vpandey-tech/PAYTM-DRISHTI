@@ -112,10 +112,10 @@ try {
     // 7. The reply language follows the shopkeeper, and the old unannounced payment is never "new"
     await ask('777 रुपये आले, बॉक्स बोलला नाही');
     await verdict('STALE');
-    await page.getByTestId('spoken').getByText('माल देऊ नका', { exact: false }).waitFor();
+    await page.getByTestId('spoken').getByText('नवीन पेमेंट आले नाही', { exact: false }).waitFor();
     await shot('6-marathi');
     await ask('777 रुपये आए हैं');
-    await page.getByTestId('spoken').getByText('सामान मत दीजिए', { exact: false }).waitFor();
+    await page.getByTestId('spoken').getByText('नया पेमेंट नहीं आया', { exact: false }).waitFor();
 
     // 8. Hostile commands are all refused
     await page.waitForTimeout(800);

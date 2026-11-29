@@ -15,7 +15,7 @@ type Label = Record<Lang | 'en', string>;
 const LABELS: Record<VerdictKind | 'BOX_DEAD' | 'QR', Label> = {
   GIVE: { hi: 'सामान दीजिए', mr: 'माल द्या', en: 'GIVE THE GOODS' },
   WAIT: { hi: 'रुकिए', mr: 'थांबा', en: 'WAIT' },
-  HOLD: { hi: 'सामान मत दीजिए', mr: 'माल देऊ नका', en: 'DO NOT GIVE' },
+  HOLD: { hi: 'पेमेंट नहीं आया', mr: 'पेमेंट आले नाही', en: 'DO NOT GIVE' },
   CHECK: { hi: 'ग्राहक जाँचिए', mr: 'ग्राहक तपासा', en: 'CHECK CUSTOMER' },
   HUMAN: { hi: 'मदद आ रही है', mr: 'मदत येत आहे', en: 'HUMAN NEEDED' },
   ASK: { hi: 'एक सवाल', mr: 'एक प्रश्न', en: 'ONE QUESTION' },

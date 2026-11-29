@@ -44,7 +44,7 @@ export function Phone() {
     return (
       <div className="flex min-h-dvh flex-col items-center justify-center gap-5 bg-navy p-8 text-center text-white">
         <p className="font-display text-4xl font-extrabold">दृष्टि</p>
-        <p className="text-lg">साउंडबॉक्स चुप हो तो दृष्टि खुद जाँचती है और ठीक करती है।</p>
+        <p className="text-lg">साउंडबॉक्स चुप हो तो दृष्टि खुद जाँचता है और ठीक करता है।</p>
         <button type="button" className="w-full max-w-xs rounded-2xl bg-white py-4 text-xl font-bold text-navy" onClick={() => { unlockAudio(); setPowered(true); }}>
           साउंडबॉक्स चालू करें
         </button>
@@ -87,7 +87,7 @@ export function Phone() {
           onClick={() => voice.setHandsFree(!voice.handsFree)}
           className={`flex flex-col items-center rounded-2xl border py-2 text-xs font-semibold disabled:opacity-40 ${voice.handsFree ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-slate-300'}`}
         >
-          <Ear className="size-6" /> {voice.handsFree ? 'सुन रही हूँ' : 'हमेशा सुनें'}
+          <Ear className="size-6" /> {voice.handsFree ? 'सुन रहा हूँ' : 'हमेशा सुनें'}
         </button>
         <button
           type="button"

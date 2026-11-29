@@ -5,7 +5,8 @@ import { say, type Lang } from './audio';
 export type LangChoice = 'auto' | Lang;
 
 // The Soundbox itself announces these, so Drishti stays quiet to avoid saying them twice.
-const BOX_SPEAKS = new Set(['SENDING', 'ANNOUNCED', 'SIREN_SENDING', 'SIREN_ON']);
+// BANK_CLEARED is followed at once by the box's own "₹… प्राप्त हुए", so saying it too would repeat the amount.
+const BOX_SPEAKS = new Set(['SENDING', 'ANNOUNCED', 'SIREN_SENDING', 'SIREN_ON', 'BANK_CLEARED']);
 
 /** Live server state, plus a wrapper that shows errors from actions. */
 export function useDrishti(choice: LangChoice) {
