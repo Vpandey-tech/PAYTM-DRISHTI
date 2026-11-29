@@ -58,7 +58,7 @@ CASES: dict[str, tuple[str, str, str, str]] = {
                    "{amt} अनेक दिवस बँकेत अडकले आहेत. तुमच्या बँकेशी बोला."),
     "TECH_SENT": ("Technician on the way", "Paytm has sent a technician for your box. Payments shown here are safe.",
                   "पेटीएम ने तकनीशियन भेज दिया है, जल्द आएगा।", "पेटीएमने तंत्रज्ञ पाठवला आहे, लवकरच येईल."),
-    "BANK_BATCH": ("Bank report sent", "{count} payments ({total}) are stuck at the bank. One report went to the bank team; I am watching new payments.",
+    "BANK_BATCH": ("Bank report sent", "{count} payments stuck at the bank ({list}; total {total}). One report sent; I will not repeat these. Watching new payments.",
                    "{count} पेमेंट बैंक में अटके हैं। मैंने एक साथ बैंक रिपोर्ट भेज दी है। अब नए पेमेंट पर नज़र है।",
                    "{count} पेमेंट बँकेत अडकले आहेत. मी एकत्र बँक रिपोर्ट पाठवली आहे. आता नवीन पेमेंटवर लक्ष आहे."),
     "BOX_DEAD": ("Money received · box needs a technician", "{amt} IS received, give the goods. Box is still off; technician called.",

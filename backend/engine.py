@@ -110,7 +110,8 @@ class Engine:
         if "data" in fields:
             fields["data"] = json.dumps(fields["data"], ensure_ascii=False)
         fields["updated_ts"] = self.now()
-        if fields.get("visible", True):
+        bump = fields.pop("bump", None)  # False: update quietly, without moving it to the front (and speaking it)
+        if bump if bump is not None else fields.get("visible", True):
             fields["rev"] = self._next_rev()
         columns = ",".join(f"{k}=?" for k in fields)
         self.conn.execute(f"UPDATE cases SET {columns} WHERE id=?", (*fields.values(), case_id))
@@ -409,7 +410,10 @@ class Engine:
         elif case["state"] == "WATCHING" and now >= case["deadline"]:
             self._step(case["id"], "BANK_LATE", secs=int(config.BANK_TIMEOUT))
             self._bank_incident(case, "late")
-            self._update(case["id"], state="OVERDUE", code="BANK_OVERDUE", verdict="HUMAN")
+            # The first late payment is announced; later ones wait quietly, since they may go out as one batch report.
+            others = self._one("SELECT COUNT(*) AS c FROM cases WHERE kind='bank' AND id<>? AND state='OVERDUE' "
+                               "AND data NOT LIKE '%\"batch\"%'", case["id"])["c"]
+            self._update(case["id"], state="OVERDUE", code="BANK_OVERDUE", verdict="HUMAN", bump=others == 0)
             self._ticket("BANK", rrn, case["id"], **json.loads(case["data"]))
         elif case["state"] == "OVERDUE":
             # One status check a day, written to the log, until the bank answers.
@@ -425,8 +429,8 @@ class Engine:
                     self.conn.execute("UPDATE tickets SET data=? WHERE type='BANK' AND ref=? AND status='OPEN'",
                                       (json.dumps({**data, "proof": f"pending {data['days']} days; shop told to "
                                                    "contact its bank"}, ensure_ascii=False), rrn))
-                self._update(case["id"], data=data, visible=1 if advise else case["visible"],
-                             **({"code": "BANK_STUCK"} if advise else {}))
+                # A daily check is only logged; the shopkeeper hears about it once, when there is advice.
+                self._update(case["id"], data=data, bump=advise, **({"code": "BANK_STUCK"} if advise else {}))
 
     def _note_batch(self, batch: str, rrn: str, result: str) -> None:
         row = self._one("SELECT * FROM tickets WHERE type='BANK' AND ref=? ORDER BY created_ts DESC LIMIT 1", f"batch:{batch}")
@@ -450,7 +454,7 @@ class Engine:
         total = rupees(sum(self._payment(c["ref"])["amount_paise"] for c in late))
         listing = ", ".join(f"{i['amt']} …{i['last4']}" for i in items)
         summary = self._new_case("bank_batch", batch, "DONE", "HUMAN", "BANK_BATCH",
-                                 {"count": len(items), "total": total, "batch": batch})
+                                 {"count": len(items), "total": total, "batch": batch, "list": listing})
         self._step(summary, "BATCH_SENT", count=len(items), list=listing)
         self.conn.execute("INSERT INTO tickets VALUES (?,?,?,'OPEN',?,?)", (
             store.new_id("tkt"), "BANK", f"batch:{batch}", json.dumps({

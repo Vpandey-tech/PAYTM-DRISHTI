@@ -187,7 +187,7 @@ def test_three_stuck_payments_go_to_the_bank_in_one_report(engine, clock):
     for _ in range(config.BANK_REPORT_DAYS + 1):
         clock.t += config.BANK_DAY
         run(engine, box, clock, 1)
-    assert engine.state()["cases"][0]["code"] == "BANK_BATCH"
+    assert engine.state()["cases"][0]["code"] == "BANK_BATCH"  # daily checks never pull a reported payment back up
     assert all(r["batch"] for r in engine.state()["bank_log"])
     # a new stuck payment after the report is watched as usual
     engine.customer_pays(64000, "pending")
@@ -214,3 +214,38 @@ def test_dispatching_a_technician_updates_the_shop_screen(engine, clock):
     box.set("ok")
     run(engine, box, clock, 10)
     assert len(box.played) == 2
+
+
+
+def test_late_payments_are_announced_once_then_only_the_batch(engine, clock):
+    box = Box(engine)
+    heard = []
+    def top():
+        c = engine.state()["cases"][0]
+        if not heard or heard[-1] != (c["id"], c["code"]):
+            heard.append((c["id"], c["code"]))
+    for paise in (120000, 85000, 230000):
+        engine.customer_pays(paise, "pending")
+        run(engine, box, clock, 5)
+        top()
+    for _ in range(int(config.BANK_TIMEOUT)):
+        run(engine, box, clock, 1)
+        top()
+    for _ in range(config.BANK_REPORT_DAYS + 2):
+        clock.t += config.BANK_DAY
+        run(engine, box, clock, 1)
+        top()
+    after_pending = [code for _, code in heard if code != "PENDING"]
+    assert after_pending == ["BANK_OVERDUE", "BANK_BATCH"]  # one "late", one report, then silence
+
+
+def test_a_single_late_payment_is_not_repeated_every_day(engine, clock):
+    box = Box(engine)
+    engine.customer_pays(120000, "pending")
+    run(engine, box, clock, config.BANK_TIMEOUT + 1)
+    revs = []
+    for _ in range(config.BANK_REPORT_DAYS - 1):
+        clock.t += config.BANK_DAY
+        run(engine, box, clock, 1)
+        revs.append(engine.conn.execute("SELECT rev FROM cases WHERE kind='bank'").fetchone()[0])
+    assert len(set(revs)) == 1  # logged daily, but not pushed to the front again
